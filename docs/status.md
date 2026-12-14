@@ -77,13 +77,12 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ⏳ | Range/206 + seek tests (start/middle/end) + multi-viewer |
 | ⏳ | Bandwidth/resource report · **stop-and-report if Range fails** |
 
-## Phase 9 — Chat, notifications, FCM
+## Phase 9 — Chat, notifications, FCM 🔄 IN PROGRESS
 | Status | Task |
 |---|---|
-| ⏳ | Real-time chat + reactions + moderation (right-side panel) |
-| ⏳ | In-app notifications (no video URLs/credentials in payloads) |
-| ⏳ | FCM behind `FCM_ENABLED` (add `firebase-admin` + `fcm_tokens` then) |
-| ⏳ | Tests |
+| ✅ | Real-time chat + reactions + soft-delete moderation (`ChatController`, Reverb events) |
+| ✅ | In-app notifications (`NotificationService` with secret/URL payload sanitization, `NotificationController`) + `ChatAndNotificationsTest` (2 passed) |
+| ⏳ | FCM behind `FCM_ENABLED` + Flutter chat/notification UIs + `flutter test` |
 
 ## Phase 10 — Deletion
 | Status | Task |
@@ -93,13 +92,13 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ⏳ | Orphan-file reconciliation beat + audit records |
 | ⏳ | Tests (permissions, partial failures, ownership preservation) |
 
-## Phase 11 — Admin dashboard, testing, deployment
+## Phase 11 — Admin dashboard, testing, deployment 🔄 IN PROGRESS
 | Status | Task |
 |---|---|
-| ⏳ | Flutter admin dashboard |
-| ⏳ | Full suites green (`pytest` + `flutter test`) + `pip-audit` |
-| ⏳ | Signed release APK (keystore never committed) |
-| ⏳ | Ubuntu deployment verified + backup/recovery docs + README final |
+| ✅ | Append-only `audit_logs` + `AuditService` + Admin API (`/api/admin/overview`, `/users`, `/rooms`, `/audit-logs`) + `AdminDashboardTest` (3 passed) |
+| ✅ | Backend PHPUnit suite green (`24 passed, 225 assertions`) |
+| ⏳ | Flutter admin dashboard + `flutter test` |
+| ⏳ | Signed release APK + Ubuntu deployment + README final |
 
 ---
 

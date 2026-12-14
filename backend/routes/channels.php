@@ -26,3 +26,7 @@ Broadcast::channel('room.{roomId}', function (User $user, int $roomId): array|fa
         'role' => $member->role,
     ];
 });
+
+Broadcast::channel('user.{userId}', function (User $user, int $userId): bool {
+    return $user->id === $userId;
+});

@@ -1,9 +1,13 @@
 <?php
 
+use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\FriendController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PlaybackController;
 use App\Http\Controllers\Api\ProfileController;
+use App\Http\Middleware\EnsureAdmin;
 use App\Http\Controllers\Api\RoomController;
 use App\Http\Controllers\Api\RoomInvitationController;
 use Illuminate\Support\Facades\Route;
@@ -64,5 +68,25 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/{room}/playback', [PlaybackController::class, 'show']);
         Route::post('/{room}/playback/command', [PlaybackController::class, 'command']);
         Route::post('/{room}/playback/heartbeat', [PlaybackController::class, 'heartbeat']);
+
+        Route::get('/{room}/chat', [ChatController::class, 'index']);
+        Route::post('/{room}/chat', [ChatController::class, 'store'])->middleware('throttle:30,1');
+        Route::delete('/{room}/chat/{message}', [ChatController::class, 'destroy']);
+        Route::post('/{room}/chat/{message}/reactions', [ChatController::class, 'toggleReaction']);
+    });
+
+    Route::prefix('notifications')->group(function (): void {
+        Route::get('/', [NotificationController::class, 'index']);
+        Route::post('/read-all', [NotificationController::class, 'markAllRead']);
+        Route::post('/{notification}/read', [NotificationController::class, 'markRead']);
+    });
+
+    Route::prefix('admin')->middleware(EnsureAdmin::class)->group(function (): void {
+        Route::get('/overview', [AdminDashboardController::class, 'overview']);
+        Route::get('/users', [AdminDashboardController::class, 'users']);
+        Route::patch('/users/{user}/status', [AdminDashboardController::class, 'updateUserStatus']);
+        Route::get('/rooms', [AdminDashboardController::class, 'rooms']);
+        Route::post('/rooms/{room}/close', [AdminDashboardController::class, 'closeRoom']);
+        Route::get('/audit-logs', [AdminDashboardController::class, 'auditLogs']);
     });
 });
