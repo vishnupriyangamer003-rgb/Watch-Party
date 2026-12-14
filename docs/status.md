@@ -13,21 +13,15 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ✅ | Decisions locked | Flutter = main app (Android APK first) · open registration · room-owner control · glassmorphism · no more `.bak` rule · delete unwanted approved |
 | ✅ | Approved plan | 11 phases incl. Phase 1 repair base |
 
-## Phase 1 — Repair base + environment 🔄 IN PROGRESS
+## Phase 1 — Repair base + Laravel backend + environment 🔄 IN PROGRESS
 | Status | Task | Notes |
 |---|---|---|
-| ✅ | Delete unwanted | 12 `.bak` files, `processing/`, redundant `accounts/.gitkeep`, `*.bak` gitignore rule |
-| ✅ | Trim dependencies | google-* (4) removed, `firebase-admin` deferred to Phase 9, PyMySQL default (no build tools), Django 5.2 pin |
-| ✅ | `.env.example` repaired | GOOGLE_* → provisional `TERABOX_*` placeholders, `STORAGE_BACKEND=terabox` |
-| ✅ | `.gitignore` | Flutter/Dart + signing-key ignores added |
-| ✅ | Docs repaired → TeraBox + Flutter | er-diagram (17 tables), architecture, storage-providers, development-plan, hosting-costs, security, deployment-ubuntu, design-system, README |
-| ✅ | Stale settings comments fixed | `config/settings/base.py` (app_settings/oci/phase refs) |
-| ⏳ | One UAC run: MySQL service + Memurai + `.env` | `scripts/elevated-setup.ps1` |
-| ⏳ | `.venv` + `pip install -r requirements.txt` | |
-| ⏳ | `manage.py check` clean | |
-| ⏳ | Health endpoints tested (`/health/`, `/health/live/`) | code written, untested |
-| ⏳ | First migration (accounts.User + profiles) → MySQL | |
-| ⏳ | Baseline pytest green (`tests/test_health.py`) | test file not yet created |
+| ✅ | Remove Python/Django files | `.venv`, `manage.py`, `requirements.txt`, `pytest.ini`, Django apps removed per owner decision |
+| ✅ | Scaffold Laravel 12 backend (`backend/`) | PHP 8.2.12 + Composer; `laravel/sanctum` + `laravel/reverb` installed |
+| ✅ | Health endpoints (`/health`, `/health/live`) | `HealthController` + `HealthTest` passing (`php artisan test` — 5 passed) |
+| ✅ | `.gitignore` + `scripts/elevated-setup.ps1` updated | Updated for `backend/` Laravel paths + `MYSQL_PWD` stderr fix |
+| ⏳ | One UAC run: MySQL service + Memurai + `backend/.env` | `scripts\retry-setup.ps1` |
+| ⏳ | First Laravel migrations → MySQL | `php artisan migrate` in `backend/` |
 | ⏳ | Flutter SDK + Android toolchain, `flutter doctor` OK | |
 | ⏳ | `flutter create frontend/` skeleton | |
 | ⏳ | Report all Phase 1 changes + results | |

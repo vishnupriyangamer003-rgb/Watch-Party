@@ -73,6 +73,15 @@ default-character-set=utf8mb4
     }
     Write-Output ("[MySQL] service status: " + (Get-Service MySQL84).Status)
 
+    # service "Running" != ready to accept SQL — wait for the actual TCP port
+    $mysqlReady = $false
+    for ($i = 0; $i -lt 30; $i++) {
+        if (Get-NetTCPConnection -LocalPort 3306 -State Listen -ErrorAction SilentlyContinue) { $mysqlReady = $true; break }
+        Start-Sleep -Seconds 1
+    }
+    if (-not $mysqlReady) { throw 'MySQL not listening on 127.0.0.1:3306' }
+    Write-Output '[MySQL] listening on 127.0.0.1:3306'
+
     # 1d. accounts: strong root + app user, watchparty database
     $rootPass = New-RandomPassword
     $wpPass   = New-RandomPassword
@@ -90,10 +99,23 @@ FLUSH PRIVILEGES;
     if ($LASTEXITCODE -ne 0) { throw "MySQL account setup failed: $LASTEXITCODE" }
     Write-Output '[MySQL] root password set, watchparty DB + wp_app accounts created'
 
-    # 1e. verify login with app credentials
-    & $mysqlCli -u wp_app -p$wpPass -h 127.0.0.1 -e 'SELECT VERSION();' | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'wp_app login verification failed' }
-    Write-Output '[MySQL] wp_app login verified'
+    # 1e. verify login with app credentials — capture FULL output for diagnosis
+    #     (do NOT throw here: .env is written below first, so credentials are never lost)
+    #     Use MYSQL_PWD + Continue so mysql's CLI password warning on stderr never terminates PowerShell.
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $env:MYSQL_PWD = $wpPass
+    try {
+        $verifyOut = & $mysqlCli -u wp_app -h 127.0.0.1 -e 'SELECT VERSION();' 2>&1 | Out-String
+        $verifyCode = $LASTEXITCODE
+    } finally {
+        Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue
+        $ErrorActionPreference = $prevEap
+    }
+    $verifyOk = ($verifyCode -eq 0)
+    Write-Output ("[MySQL] verify exit=$verifyCode output=" + $verifyOut.Trim())
+    if ($verifyOk) { Write-Output '[MySQL] wp_app login verified' }
+    else           { Write-Output '[MySQL] wp_app login verification FAILED (continuing so credentials get saved)' }
 
     # ---------- 2. Memurai (Redis-compatible) ----------
     $memuraiSvc = Get-Service | Where-Object { $_.DisplayName -like '*Memurai*' } | Select-Object -First 1
@@ -118,18 +140,20 @@ FLUSH PRIVILEGES;
     if (-not $portUp) { throw 'Memurai is not listening on 6379' }
     Write-Output '[Memurai] listening on 127.0.0.1:6379'
 
-    # ---------- 3. .env from .env.example with real DB password ----------
-    $envExample = Join-Path $root '.env.example'
-    $envPath    = Join-Path $root '.env'
+    # ---------- 3. backend/.env from backend/.env.example with real DB password ----------
+    $envExample = Join-Path $root 'backend\.env.example'
+    $envPath    = Join-Path $root 'backend\.env'
     if (-not (Test-Path $envPath)) {
         $envContent = Get-Content $envExample -Raw
-        $envContent = $envContent -replace '(?m)^DB_NAME=.*$',    'DB_NAME=watchparty'
-        $envContent = $envContent -replace '(?m)^DB_USER=.*$',    'DB_USER=wp_app'
-        $envContent = $envContent -replace '(?m)^DB_PASSWORD=.*$', "DB_PASSWORD=$wpPass"
-        $envContent = $envContent -replace '(?m)^DB_HOST=.*$',    'DB_HOST=127.0.0.1'
+        $envContent = $envContent -replace '(?m)^#?\s*DB_CONNECTION=.*$', 'DB_CONNECTION=mysql'
+        $envContent = $envContent -replace '(?m)^#?\s*DB_HOST=.*$',       'DB_HOST=127.0.0.1'
+        $envContent = $envContent -replace '(?m)^#?\s*DB_PORT=.*$',       'DB_PORT=3306'
+        $envContent = $envContent -replace '(?m)^#?\s*DB_DATABASE=.*$',   'DB_DATABASE=watchparty'
+        $envContent = $envContent -replace '(?m)^#?\s*DB_USERNAME=.*$',   'DB_USERNAME=wp_app'
+        $envContent = $envContent -replace '(?m)^#?\s*DB_PASSWORD=.*$',   "DB_PASSWORD=$wpPass"
         Set-Content -Path $envPath -Value $envContent -Encoding UTF8
-        Write-Output '[env] .env created from .env.example (DB credentials filled)'
-    } else { Write-Output '[env] .env already exists - left untouched' }
+        Write-Output '[env] backend/.env created from backend/.env.example (DB credentials filled)'
+    } else { Write-Output '[env] backend/.env already exists - left untouched' }
 
     # ---------- 4. result summary (outside the repo) ----------
     $result = @"
@@ -138,18 +162,27 @@ MySQL service:     MySQL84 RUNNING (127.0.0.1:3306)
 MySQL root pass:   $rootPass      (local admin only - store safely, not in git)
 App DB user/pass:  wp_app / $wpPass   (written to .env)
 Database:          watchparty
+wp_app verify:     $(if ($verifyOk) { 'OK' } else { "FAILED (exit=$verifyCode)" })
 Memurai service:   RUNNING (127.0.0.1:6379)
 "@
     $resultPath = Join-Path $env:TEMP 'wp-setup-result.txt'
     Set-Content -Path $resultPath -Value $result -Encoding UTF8
     Write-Output "=== RESULT FILE: $resultPath ==="
 
+    # credentials are safely on disk now — only THEN fail on a bad verification
+    if (-not $verifyOk) { throw "wp_app login verification failed (exit=$verifyCode) - see log for mysql output; credentials are in .env and the result file" }
+
     Write-Output '=== ELEVATED SETUP: SUCCESS ==='
 }
 catch {
     Write-Output ("=== ELEVATED SETUP FAILED: " + $_.Exception.Message + ' ===')
-    $failPath = Join-Path $env:TEMP 'wp-setup-result.txt'
-    Set-Content -Path $failPath -Value ("FAILED: " + $_.Exception.Message) -Encoding UTF8
+    # keep credentials recoverable on failure (file lives OUTSIDE the repo)
+    $failLines = @("FAILED: " + $_.Exception.Message, "Time: $(Get-Date -Format o)")
+    if ($rootPass) { $failLines += "MySQL root pass: $rootPass" }
+    if ($wpPass)   { $failLines += "wp_app pass:     $wpPass" }
+    $failPath = Join-Path $env:TEMP 'wp-setup-failed.txt'
+    Set-Content -Path $failPath -Value $failLines -Encoding UTF8
+    Write-Output "=== FAILURE FILE: $failPath ==="
     Stop-Transcript | Out-Null
     exit 1
 }

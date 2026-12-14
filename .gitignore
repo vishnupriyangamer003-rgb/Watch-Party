@@ -4,24 +4,23 @@
 .env
 *.env
 !.env.example
+backend/.env
+!backend/.env.example
 
 # ============================================================
-# Python
+# Laravel / PHP (backend/)
 # ============================================================
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
-env/
-
-# ============================================================
-# Django
-# ============================================================
+backend/vendor/
+backend/node_modules/
+backend/public/build/
+backend/public/hot
+backend/public/storage
+backend/storage/*.key
+backend/storage/logs/*.log
+backend/bootstrap/cache/*.php
+backend/database/*.sqlite
+backend/.phpunit.result.cache
 *.log
-db.sqlite3
-media/
-staticfiles/
 private_media/
 
 # ============================================================
@@ -30,13 +29,6 @@ private_media/
 *.tmp
 *.mp4.tmp
 tmp/
-
-# ============================================================
-# Coverage / test artifacts
-# ============================================================
-.coverage
-htmlcov/
-.pytest_cache/
 
 # ============================================================
 # Flutter / Dart (frontend/)
