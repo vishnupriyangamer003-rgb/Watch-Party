@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\FriendController;
+use App\Http\Controllers\Api\PlaybackController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\RoomController;
 use App\Http\Controllers\Api\RoomInvitationController;
@@ -59,5 +60,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('/{room}/members/{user}/unban', [RoomController::class, 'unban']);
         Route::patch('/{room}/members/{user}/role', [RoomController::class, 'updateRole']);
         Route::post('/{room}/invitations', [RoomInvitationController::class, 'store']);
+
+        Route::get('/{room}/playback', [PlaybackController::class, 'show']);
+        Route::post('/{room}/playback/command', [PlaybackController::class, 'command']);
+        Route::post('/{room}/playback/heartbeat', [PlaybackController::class, 'heartbeat']);
     });
 });
