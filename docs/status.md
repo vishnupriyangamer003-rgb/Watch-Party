@@ -33,12 +33,12 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ⏳ | Verify all 10 requirements (storage-providers.md §3) and record honest result |
 | ⏳ | On failure: stop & report — no unofficial endpoints, no silent substitution |
 
-## Phase 3 — Accounts (API + Flutter screens)
+## Phase 3 — Accounts (API + Flutter screens) 🔄 IN PROGRESS
 | Status | Task |
 |---|---|
-| ⏳ | Registration / token login / logout / password reset / profile / avatar |
-| ⏳ | Flutter: landing, register, login, dashboard shell, profile, settings |
-| ⏳ | Tests (pytest + flutter test) |
+| ✅ | Schema & migrations (`users`, `user_profiles`, `UserFactory`, `config/watchparty.php`) |
+| ✅ | Sanctum API: register / login / logout / forgot+reset password / profile / private avatar / presence (`AccountsTest` 5 passed) |
+| ⏳ | Flutter: landing, register, login, dashboard shell, profile, settings + `flutter test` |
 
 ## Phase 4 — Friends, rooms, invitations
 | Status | Task |

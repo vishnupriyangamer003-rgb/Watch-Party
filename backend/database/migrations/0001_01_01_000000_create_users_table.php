@@ -13,8 +13,15 @@ return new class extends Migration
     {
         Schema::create('users', function (Blueprint $table) {
             $table->id();
-            $table->string('name');
-            $table->string('email')->unique();
+            $table->string('username', 150)->unique();
+            $table->string('email', 254)->unique();
+            $table->string('first_name', 150)->nullable();
+            $table->string('last_name', 150)->nullable();
+            $table->enum('role', ['admin', 'member'])->default('member')->index();
+            $table->boolean('is_verified')->default(false);
+            $table->boolean('must_change_password')->default(false);
+            $table->boolean('is_active')->default(true);
+            $table->timestamp('last_seen_at')->nullable();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
             $table->rememberToken();
