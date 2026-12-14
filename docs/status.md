@@ -40,12 +40,12 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ✅ | Sanctum API: register / login / logout / forgot+reset password / profile / private avatar / presence (`AccountsTest` 5 passed) |
 | ⏳ | Flutter: landing, register, login, dashboard shell, profile, settings + `flutter test` |
 
-## Phase 4 — Friends, rooms, invitations
+## Phase 4 — Friends, rooms, invitations 🔄 IN PROGRESS
 | Status | Task |
 |---|---|
-| ⏳ | Friend requests / accept / reject / remove / block / search |
-| ⏳ | Rooms (creator = owner, codes, password, kick/ban) + RoomInvitation in `rooms/` |
-| ⏳ | Flutter screens + tests (duplicates, capacity, permissions) |
+| ✅ | Schema & models (`friend_requests`, `friendships`, `blocked_users`, `watch_rooms`, `room_members`, `room_invitations`) |
+| ✅ | Friends, block, user search, rooms, permissions, and invitations APIs (`FriendsTest` 3 passed, `RoomsTest` 3 passed) |
+| ⏳ | Flutter screens + `flutter test` |
 
 ## Phase 5 — Storage abstraction + upload
 | Status | Task |
