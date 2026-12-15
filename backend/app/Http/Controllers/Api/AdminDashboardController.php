@@ -11,6 +11,7 @@ use App\Models\StorageProviderSetting;
 use App\Models\User;
 use App\Models\WatchRoom;
 use App\Services\AuditService;
+use App\Services\Media\VideoRetentionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +44,8 @@ class AdminDashboardController extends Controller
             'storage' => [
                 'backend' => 'terabox',
                 'status' => 'awaiting_phase_2_gate',
+                'history_cap_bytes' => (int) config('watchparty.video_history_cap_bytes', 10737418240),
+                'history_used_bytes' => app(VideoRetentionService::class)->totalHistoryBytes(),
                 'providers' => StorageProviderSetting::orderBy('id')->get()->map(
                     fn (StorageProviderSetting $s) => [
                         'provider' => $s->provider,
@@ -152,6 +155,7 @@ class AdminDashboardController extends Controller
     {
         if ($room->status !== 'closed') {
             $room->update(['status' => 'closed']);
+            app(VideoRetentionService::class)->pruneToCap(null, $request->user());
 
             $this->audit->log(
                 $request->user(),
@@ -279,6 +283,13 @@ class AdminDashboardController extends Controller
         return response()->json([
             'storage_provider' => $this->formatStorageProvider($setting->fresh()),
         ]);
+    }
+
+    public function pruneStorageHistory(Request $request, VideoRetentionService $retention): JsonResponse
+    {
+        $result = $retention->pruneToCap(null, $request->user());
+
+        return response()->json($result);
     }
 
     /**

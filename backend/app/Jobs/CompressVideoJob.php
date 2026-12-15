@@ -6,6 +6,7 @@ use App\Models\CompressionJob;
 use App\Models\StorageFile;
 use App\Models\Video;
 use App\Services\Media\FFmpegService;
+use App\Services\Media\VideoRetentionService;
 use App\Services\Storage\StorageFactory;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -109,6 +110,12 @@ class CompressVideoJob implements ShouldQueue
                 } catch (Throwable) {
                     // Original stays marked none/failed for Phase 10 cleanup if delete fails.
                 }
+            }
+
+            try {
+                app(VideoRetentionService::class)->pruneToCap($video->id);
+            } catch (Throwable) {
+                // Retention pruning is best-effort and never fails a completed compression.
             }
         } catch (Throwable $e) {
             // Failure ALWAYS keeps the original file intact and records honest error.

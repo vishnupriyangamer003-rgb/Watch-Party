@@ -62,6 +62,7 @@ Ordered phases with deliverables and gates. **A phase is complete only when its 
 
 ## Phase 6 — Compression pipeline
 - Celery `compress` queue (concurrency 1, duplicate-job guard) · download to `private_media` temp · FFmpeg (`H.264/AAC/≤720p/CRF 24/medium/faststart`, no upscale) · FFprobe verify · upload to `WatchParty/processed/` · verify · set `processed_file_id` · delete original only if `KEEP_ORIGINALS=False` · temp cleanup.
+- **10 GB Video History Cap:** retain up to `VIDEO_HISTORY_CAP_BYTES` (~10 GB) of room/completed video history; after compression or stream/room completion, automatically prune the oldest unwanted videos (never deleting a video currently active in an active room) via verified provider deletion.
 - Failure → `processing_status=failed` + reason, **original kept**, admin retry.
 - Flutter: processing-status screen (progress + errors).
 - **Tests:** generated sample media (`testsrc`/`lavfi`), failure keeps original, retry behavior, single-job concurrency.

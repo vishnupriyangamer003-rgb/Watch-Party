@@ -100,5 +100,6 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/audit-logs', [AdminDashboardController::class, 'auditLogs']);
         Route::get('/storage-providers', [AdminDashboardController::class, 'storageProviders']);
         Route::patch('/storage-providers/{provider}', [AdminDashboardController::class, 'updateStorageProvider']);
+        Route::post('/storage/prune', [AdminDashboardController::class, 'pruneStorageHistory']);
     });
 });

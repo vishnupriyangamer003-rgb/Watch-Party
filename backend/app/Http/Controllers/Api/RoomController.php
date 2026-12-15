@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\RoomMember;
 use App\Models\User;
 use App\Models\WatchRoom;
+use App\Services\Media\VideoRetentionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -173,6 +174,7 @@ class RoomController extends Controller
         }
 
         $room->update(['status' => 'closed']);
+        app(VideoRetentionService::class)->pruneToCap(null, $request->user());
 
         return response()->json(['message' => 'Room closed.']);
     }
