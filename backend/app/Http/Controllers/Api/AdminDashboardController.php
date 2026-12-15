@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
+use App\Jobs\ProcessDeletionJob;
 use App\Models\AppNotification;
 use App\Models\AuditLog;
 use App\Models\ChatMessage;
+use App\Models\DeletionJob;
 use App\Models\StorageProviderSetting;
 use App\Models\User;
 use App\Models\WatchRoom;
@@ -290,6 +292,59 @@ class AdminDashboardController extends Controller
         $result = $retention->pruneToCap(null, $request->user());
 
         return response()->json($result);
+    }
+
+    public function deletionJobs(Request $request): JsonResponse
+    {
+        $query = DeletionJob::orderByDesc('id');
+        if ($status = $request->query('status')) {
+            $query->where('status', $status);
+        }
+
+        $jobs = $query->paginate(30);
+
+        return response()->json([
+            'deletion_jobs' => collect($jobs->items())->map(fn (DeletionJob $j) => [
+                'id' => $j->id,
+                'target_type' => $j->target_type,
+                'target_id' => $j->target_id,
+                'status' => $j->status,
+                'attempts' => $j->attempts,
+                'max_attempts' => $j->max_attempts,
+                'last_error' => $j->last_error,
+                'next_retry_at' => $j->next_retry_at?->toIso8601String(),
+                'created_at' => $j->created_at?->toIso8601String(),
+            ]),
+        ]);
+    }
+
+    public function retryDeletionJob(Request $request, DeletionJob $deletionJob): JsonResponse
+    {
+        if ($deletionJob->status === 'verified') {
+            return response()->json(['message' => 'Deletion job is already verified.'], 409);
+        }
+
+        $deletionJob->update([
+            'status' => 'pending',
+            'next_retry_at' => null,
+            'last_error' => null,
+        ]);
+
+        ProcessDeletionJob::dispatch($deletionJob->id);
+
+        $this->audit->log(
+            $request->user(),
+            'deletion.retried',
+            $deletionJob->target_type,
+            $deletionJob->target_id,
+            ['deletion_job_id' => $deletionJob->id],
+            $request
+        );
+
+        return response()->json([
+            'status' => 'deletion_pending',
+            'deletion_job_id' => $deletionJob->id,
+        ], 202);
     }
 
     /**

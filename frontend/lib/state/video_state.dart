@@ -40,6 +40,7 @@ class VideoState extends ChangeNotifier {
   List<VideoItem> videos = [];
   bool isLoading = false;
   String? errorMessage;
+  String? statusNotice;
 
   Future<void> loadVideos(int roomId) async {
     await _run(() async {
@@ -89,6 +90,22 @@ class VideoState extends ChangeNotifier {
             : '/api/rooms/$roomId/videos/$videoId/compress',
         token: auth.token,
       );
+    });
+    if (ok) {
+      await loadVideos(roomId);
+    }
+    return ok;
+  }
+
+  Future<bool> deleteVideo(int roomId, int videoId) async {
+    statusNotice = null;
+    final ok = await _run(() async {
+      await auth.api.request(
+        method: 'DELETE',
+        path: '/api/rooms/$roomId/videos/$videoId',
+        token: auth.token,
+      );
+      statusNotice = 'Deletion pending verification.';
     });
     if (ok) {
       await loadVideos(roomId);

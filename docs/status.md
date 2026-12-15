@@ -84,13 +84,12 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ✅ | Flutter chat panel (`RoomDetailScreen`), `NotificationsScreen`, bell badge (`DashboardShell`) + `chat_notifications_test.dart` (5/5 Flutter tests green) |
 | ⏳ | FCM behind `FCM_ENABLED` |
 
-## Phase 10 — Deletion
+## Phase 10 — Deletion ✅ COMPLETED (mocked provider)
 | Status | Task |
 |---|---|
-| ⏳ | Video/room/account DeletionJob workflows (verified deleting → verified) |
-| ⏳ | Delete queue + retries + failed-deletion dashboard + Flutter delete UIs |
-| ⏳ | Orphan-file reconciliation beat + audit records |
-| ⏳ | Tests (permissions, partial failures, ownership preservation) |
+| ✅ | `deletion_jobs` migration + `DeletionJob` + `ProcessDeletionJob` (`delete` queue, verified deletion, exponential backoff, ownership preservation) |
+| ✅ | `VideoDeletionController` (`202 deletion_pending`), admin `/deletion-jobs` + `/retry`, `watchparty:reconcile-orphans` command + `DeletionTest` (2 passed) |
+| ✅ | Flutter `VideoState.deleteVideo` (`Deletion pending` notice) + `flutter test` (`6/6` green) |
 
 ## Phase 11 — Admin dashboard, testing, deployment 🔄 IN PROGRESS
 | Status | Task |

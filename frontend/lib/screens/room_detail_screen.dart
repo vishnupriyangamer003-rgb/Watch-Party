@@ -239,6 +239,13 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                               'Room Videos (${_videoState.videos.length})',
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
+                            if (_videoState.statusNotice != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                _videoState.statusNotice!,
+                                style: const TextStyle(color: WpColors.warning),
+                              ),
+                            ],
                             if (_videoState.errorMessage != null) ...[
                               const SizedBox(height: 6),
                               Text(
@@ -281,6 +288,15 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                           child: Text(
                                             v.processingStatus == 'failed' ? 'Retry' : 'Compress',
                                           ),
+                                        ),
+                                      if (canControl)
+                                        IconButton(
+                                          key: Key('delete_video_${v.id}'),
+                                          tooltip: 'Delete video',
+                                          icon: const Icon(Icons.delete_outline_rounded,
+                                              size: 18, color: WpColors.danger),
+                                          onPressed: () =>
+                                              _videoState.deleteVideo(widget.roomId, v.id),
                                         ),
                                     ],
                                   ),
