@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../state/admin_state.dart';
 import '../state/auth_state.dart';
 import '../state/chat_notification_state.dart';
 import '../state/social_state.dart';
 import '../theme/wp_theme.dart';
 import '../widgets/glass_widgets.dart';
+import 'admin_screen.dart';
 import 'friends_screen.dart';
 import 'notifications_screen.dart';
 import 'profile_screen.dart';
@@ -66,6 +68,22 @@ class _DashboardShellState extends State<DashboardShell> {
                   Expanded(
                     child: Text('Watch Party', style: Theme.of(context).textTheme.titleLarge),
                   ),
+                  if (user?.role == 'admin')
+                    IconButton(
+                      key: const Key('admin_dashboard_btn'),
+                      tooltip: 'Admin Dashboard',
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => AdminScreen(
+                              adminState: AdminState(widget.authState),
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.admin_panel_settings_rounded,
+                          color: WpColors.warning),
+                    ),
                   ListenableBuilder(
                     listenable: _notificationState,
                     builder: (context, _) {

@@ -98,7 +98,7 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 |---|---|
 | ✅ | Append-only `audit_logs` + `AuditService` + Admin API (`/api/admin/overview`, `/users`, `/rooms`, `/audit-logs`) + `AdminDashboardTest` (3 passed) |
 | ✅ | Backend PHPUnit suite green (`24 passed, 225 assertions`) |
-| ⏳ | Flutter admin dashboard + `flutter test` |
+| ✅ | Flutter admin dashboard (`AdminState`, `AdminScreen`) + `admin_test.dart` (`6/6` Flutter tests green) |
 | ⏳ | Signed release APK + Ubuntu deployment + README final |
 
 ---
