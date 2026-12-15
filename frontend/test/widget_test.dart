@@ -107,6 +107,8 @@ void main() {
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('profile_display_name')), 'Alex Updated');
+    await tester.ensureVisible(find.byKey(const Key('profile_save')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('profile_save')));
     await tester.pumpAndSettle();
     expect(find.text('Profile updated.'), findsOneWidget);

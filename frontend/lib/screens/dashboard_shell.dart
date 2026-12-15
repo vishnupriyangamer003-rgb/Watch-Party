@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../state/auth_state.dart';
+import '../state/chat_notification_state.dart';
 import '../state/social_state.dart';
 import '../theme/wp_theme.dart';
 import '../widgets/glass_widgets.dart';
 import 'friends_screen.dart';
+import 'notifications_screen.dart';
 import 'profile_screen.dart';
 import 'rooms_screen.dart';
 
@@ -20,16 +22,22 @@ class DashboardShell extends StatefulWidget {
 class _DashboardShellState extends State<DashboardShell> {
   int _index = 0;
   late final SocialState _socialState;
+  late final NotificationState _notificationState;
 
   @override
   void initState() {
     super.initState();
     _socialState = SocialState(widget.authState);
+    _notificationState = NotificationState(widget.authState);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _notificationState.loadNotifications();
+    });
   }
 
   @override
   void dispose() {
     _socialState.dispose();
+    _notificationState.dispose();
     super.dispose();
   }
 
@@ -55,7 +63,31 @@ class _DashboardShellState extends State<DashboardShell> {
                 children: [
                   const Icon(Icons.movie_filter_rounded, color: WpColors.accent),
                   const SizedBox(width: 10),
-                  Text('Watch Party', style: Theme.of(context).textTheme.titleLarge),
+                  Expanded(
+                    child: Text('Watch Party', style: Theme.of(context).textTheme.titleLarge),
+                  ),
+                  ListenableBuilder(
+                    listenable: _notificationState,
+                    builder: (context, _) {
+                      return IconButton(
+                        key: const Key('notifications_bell_btn'),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => NotificationsScreen(
+                                notificationState: _notificationState,
+                              ),
+                            ),
+                          );
+                        },
+                        icon: Badge(
+                          isLabelVisible: _notificationState.unreadCount > 0,
+                          label: Text('${_notificationState.unreadCount}'),
+                          child: const Icon(Icons.notifications_rounded),
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),

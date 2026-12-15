@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../state/chat_notification_state.dart';
 import '../state/social_state.dart';
 import '../state/watch_room_state.dart';
 import '../theme/wp_theme.dart';
@@ -21,23 +22,29 @@ class RoomDetailScreen extends StatefulWidget {
 
 class _RoomDetailScreenState extends State<RoomDetailScreen> {
   late final WatchRoomState _watchState;
+  late final ChatState _chatState;
   final _youtubeController = TextEditingController();
+  final _chatController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _watchState = WatchRoomState(widget.socialState.auth);
+    _chatState = ChatState(widget.socialState.auth);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.socialState.loadRoomDetails(widget.roomId);
       _watchState.loadPlayback(widget.roomId);
+      _chatState.loadMessages(widget.roomId);
     });
   }
 
   @override
   void dispose() {
     _youtubeController.dispose();
+    _chatController.dispose();
     _watchState.dispose();
+    _chatState.dispose();
     super.dispose();
   }
 
@@ -46,7 +53,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     return Scaffold(
       body: AmbientBackground(
         child: ListenableBuilder(
-          listenable: Listenable.merge([widget.socialState, _watchState]),
+          listenable: Listenable.merge([widget.socialState, _watchState, _chatState]),
           builder: (context, _) {
             final state = widget.socialState;
             final room = state.activeRoom;
@@ -212,6 +219,122 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                 ],
                               ),
                             ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      // Live Room Chat Panel
+                      GlassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Room Chat (${_chatState.messages.length})',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 10),
+                            if (_chatState.messages.isEmpty)
+                              Text(
+                                'No messages yet. Say hello!',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            for (final msg in _chatState.messages)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: GlassCard(
+                                  tier: GlassTier.subtle,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 8),
+                                  borderRadius: 12,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              msg.displayName ?? msg.username,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: WpColors.accent,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              msg.isDeleted
+                                                  ? 'Message deleted'
+                                                  : (msg.body ?? ''),
+                                              style: TextStyle(
+                                                fontStyle: msg.isDeleted
+                                                    ? FontStyle.italic
+                                                    : FontStyle.normal,
+                                                color: msg.isDeleted
+                                                    ? WpColors.textMuted
+                                                    : WpColors.textPrimary,
+                                              ),
+                                            ),
+                                            if (!msg.isDeleted && msg.reactions.isNotEmpty)
+                                              Padding(
+                                                padding: const EdgeInsets.only(top: 4),
+                                                child: Wrap(
+                                                  spacing: 6,
+                                                  children: [
+                                                    for (final r in msg.reactions)
+                                                      Text('${r.emoji} ${r.count}',
+                                                          style: const TextStyle(fontSize: 12)),
+                                                  ],
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (!msg.isDeleted) ...[
+                                        IconButton(
+                                          tooltip: 'React',
+                                          icon: const Text('🔥'),
+                                          onPressed: () => _chatState.toggleReaction(
+                                              widget.roomId, msg.id, '🔥'),
+                                        ),
+                                        if (isStaff ||
+                                            msg.userId == widget.socialState.auth.user?.id)
+                                          IconButton(
+                                            tooltip: 'Delete message',
+                                            icon: const Icon(Icons.delete_outline_rounded,
+                                                size: 18, color: WpColors.danger),
+                                            onPressed: () =>
+                                                _chatState.deleteMessage(widget.roomId, msg.id),
+                                          ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    key: const Key('chat_message_input'),
+                                    controller: _chatController,
+                                    decoration: const InputDecoration(
+                                      hintText: 'Type a message...',
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                GlassButton(
+                                  key: const Key('chat_send_btn'),
+                                  label: 'Send',
+                                  onPressed: () {
+                                    final text = _chatController.text;
+                                    if (text.trim().isEmpty) return;
+                                    _chatState.sendMessage(widget.roomId, text);
+                                    _chatController.clear();
+                                  },
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                       ),

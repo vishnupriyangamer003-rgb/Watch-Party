@@ -82,7 +82,8 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 |---|---|
 | ✅ | Real-time chat + reactions + soft-delete moderation (`ChatController`, Reverb events) |
 | ✅ | In-app notifications (`NotificationService` with secret/URL payload sanitization, `NotificationController`) + `ChatAndNotificationsTest` (2 passed) |
-| ⏳ | FCM behind `FCM_ENABLED` + Flutter chat/notification UIs + `flutter test` |
+| ✅ | Flutter chat panel (`RoomDetailScreen`), `NotificationsScreen`, bell badge (`DashboardShell`) + `chat_notifications_test.dart` (5/5 Flutter tests green) |
+| ⏳ | FCM behind `FCM_ENABLED` |
 
 ## Phase 10 — Deletion
 | Status | Task |

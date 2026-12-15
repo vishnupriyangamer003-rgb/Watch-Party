@@ -132,6 +132,11 @@ void main() {
     await tester.tap(find.text('Anime Night'));
     await tester.pumpAndSettle();
     expect(find.text('MOVIE123'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Members (1)'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Members (1)'), findsOneWidget);
 
     // Back to Dashboard -> Friends tab -> accept request -> search user
