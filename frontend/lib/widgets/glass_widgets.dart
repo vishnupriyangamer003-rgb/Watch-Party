@@ -1,0 +1,187 @@
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+
+import '../theme/wp_theme.dart';
+
+enum GlassTier { subtle, medium, strong }
+
+/// Deep navy canvas with 3 fixed ambient glow orbs (docs/design-system.md §1).
+class AmbientBackground extends StatelessWidget {
+  const AmbientBackground({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: WpColors.bgBase,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const IgnorePointer(
+            child: Stack(
+              children: [
+                Positioned(
+                  top: -110,
+                  left: -90,
+                  child: _GlowOrb(size: 320, color: WpColors.orbIndigo),
+                ),
+                Positioned(
+                  top: 180,
+                  right: -120,
+                  child: _GlowOrb(size: 340, color: WpColors.orbViolet),
+                ),
+                Positioned(
+                  bottom: -120,
+                  left: 60,
+                  child: _GlowOrb(size: 300, color: WpColors.orbCyan),
+                ),
+              ],
+            ),
+          ),
+          SafeArea(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+class _GlowOrb extends StatelessWidget {
+  const _GlowOrb({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [color, color.withValues(alpha: 0)],
+        ),
+      ),
+    );
+  }
+}
+
+/// Frosted-glass panel with 1px light border and subtle inner highlight.
+class GlassCard extends StatelessWidget {
+  const GlassCard({
+    super.key,
+    required this.child,
+    this.tier = GlassTier.medium,
+    this.padding = const EdgeInsets.all(20),
+    this.borderRadius = 20,
+  });
+
+  final Widget child;
+  final GlassTier tier;
+  final EdgeInsetsGeometry padding;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final (Color fill, double blur) = switch (tier) {
+      GlassTier.subtle => (WpColors.glassSubtle, 8.0),
+      GlassTier.medium => (WpColors.glass, 16.0),
+      GlassTier.strong => (WpColors.glassStrong, 24.0),
+    };
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(borderRadius),
+            border: Border.all(color: WpColors.glassBorder),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x59000000),
+                blurRadius: 32,
+                offset: Offset(0, 8),
+              ),
+            ],
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class GlassButton extends StatelessWidget {
+  const GlassButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.isLoading = false,
+    this.isPrimary = true,
+    this.icon,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool isLoading;
+  final bool isPrimary;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        boxShadow: isPrimary && onPressed != null
+            ? const [
+                BoxShadow(
+                  color: WpColors.accentGlow,
+                  blurRadius: 20,
+                  spreadRadius: 0,
+                ),
+              ]
+            : null,
+      ),
+      child: ElevatedButton(
+        onPressed: isLoading ? null : onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: isPrimary ? WpColors.accent : WpColors.glassStrong,
+          foregroundColor: isPrimary ? WpColors.bgBase : WpColors.textPrimary,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+            side: isPrimary
+                ? BorderSide.none
+                : const BorderSide(color: WpColors.glassBorder),
+          ),
+          elevation: 0,
+        ),
+        child: isLoading
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 18),
+                    const SizedBox(width: 8),
+                  ],
+                  Text(
+                    label,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}

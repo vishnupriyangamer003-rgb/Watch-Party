@@ -1,0 +1,45 @@
+# This file tracks properties of this Flutter project.
+# Used by Flutter tool to assess capabilities and perform upgrades etc.
+#
+# This file should be version controlled and should not be manually edited.
+
+version:
+  revision: "de449742c31bcc69b1e985660c12ace0c58fae2a"
+  channel: "stable"
+
+project_type: app
+
+# Tracks metadata for the flutter migrate command
+migration:
+  platforms:
+    - platform: root
+      create_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+      base_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+    - platform: android
+      create_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+      base_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+    - platform: ios
+      create_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+      base_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+    - platform: linux
+      create_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+      base_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+    - platform: macos
+      create_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+      base_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+    - platform: web
+      create_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+      base_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+    - platform: windows
+      create_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+      base_revision: de449742c31bcc69b1e985660c12ace0c58fae2a
+
+  # User provided section
+
+  # List of Local paths (relative to this file) that should be
+  # ignored by the migrate tool.
+  #
+  # Files that are not part of the templates will be ignored by default.
+  unmanaged_files:
+    - 'lib/main.dart'
+    - 'ios/Runner.xcodeproj/project.pbxproj'

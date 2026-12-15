@@ -1,0 +1,212 @@
+import 'package:flutter/material.dart';
+
+import '../state/auth_state.dart';
+import '../state/social_state.dart';
+import '../theme/wp_theme.dart';
+import '../widgets/glass_widgets.dart';
+import 'friends_screen.dart';
+import 'profile_screen.dart';
+import 'rooms_screen.dart';
+
+class DashboardShell extends StatefulWidget {
+  const DashboardShell({super.key, required this.authState});
+
+  final AuthState authState;
+
+  @override
+  State<DashboardShell> createState() => _DashboardShellState();
+}
+
+class _DashboardShellState extends State<DashboardShell> {
+  int _index = 0;
+  late final SocialState _socialState;
+
+  @override
+  void initState() {
+    super.initState();
+    _socialState = SocialState(widget.authState);
+  }
+
+  @override
+  void dispose() {
+    _socialState.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = widget.authState.user;
+
+    final body = switch (_index) {
+      0 => _HomeTab(username: user?.displayName ?? user?.username ?? 'Viewer'),
+      1 => RoomsScreen(socialState: _socialState),
+      2 => FriendsScreen(socialState: _socialState),
+      3 => ProfileScreen(authState: widget.authState),
+      _ => _SettingsTab(authState: widget.authState),
+    };
+
+    return Scaffold(
+      body: AmbientBackground(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.movie_filter_rounded, color: WpColors.accent),
+                  const SizedBox(width: 10),
+                  Text('Watch Party', style: Theme.of(context).textTheme.titleLarge),
+                ],
+              ),
+            ),
+            Expanded(child: body),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: GlassCard(
+                tier: GlassTier.strong,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                borderRadius: 999,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _NavButton(
+                      icon: Icons.home_rounded,
+                      label: 'Home',
+                      selected: _index == 0,
+                      onTap: () => setState(() => _index = 0),
+                    ),
+                    _NavButton(
+                      icon: Icons.meeting_room_rounded,
+                      label: 'Rooms',
+                      selected: _index == 1,
+                      onTap: () => setState(() => _index = 1),
+                    ),
+                    _NavButton(
+                      icon: Icons.group_rounded,
+                      label: 'Friends',
+                      selected: _index == 2,
+                      onTap: () => setState(() => _index = 2),
+                    ),
+                    _NavButton(
+                      icon: Icons.person_rounded,
+                      label: 'Profile',
+                      selected: _index == 3,
+                      onTap: () => setState(() => _index = 3),
+                    ),
+                    _NavButton(
+                      icon: Icons.settings_rounded,
+                      label: 'Settings',
+                      selected: _index == 4,
+                      onTap: () => setState(() => _index = 4),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavButton extends StatelessWidget {
+  const _NavButton({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? WpColors.accent : WpColors.textMuted;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 20, color: color),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeTab extends StatelessWidget {
+  const _HomeTab({required this.username});
+
+  final String username;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        GlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Welcome, $username', style: Theme.of(context).textTheme.headlineMedium),
+              const SizedBox(height: 8),
+              Text(
+                'Your Watch Party backend is ready for rooms, friends, synced playback, and chat.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SettingsTab extends StatelessWidget {
+  const _SettingsTab({required this.authState});
+
+  final AuthState authState;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        GlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Account & Server', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              Text(
+                'API Endpoint: ${authState.api.baseUrl}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 20),
+              GlassButton(
+                key: const Key('logout_button'),
+                label: 'Sign Out',
+                isPrimary: false,
+                icon: Icons.logout_rounded,
+                onPressed: authState.logout,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
