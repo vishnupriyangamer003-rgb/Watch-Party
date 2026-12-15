@@ -29,5 +29,16 @@ interface StorageProviderInterface
 
     public function verifyFile(string $fileId, int $expectedSize): bool;
 
+    /**
+     * Stream file bytes (optionally honoring HTTP Range header).
+     *
+     * @return array{
+     *     status: int,
+     *     headers: array<string, string>,
+     *     stream: callable(): void
+     * }
+     */
+    public function streamFile(string $fileId, ?string $rangeHeader = null): array;
+
     public function deleteFile(string $fileId): bool;
 }

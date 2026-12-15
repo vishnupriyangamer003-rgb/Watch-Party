@@ -64,6 +64,13 @@ class GoogleDriveStorage implements StorageProviderInterface
         throw new StorageException('Google Drive live file verification requires connected OAuth tokens.');
     }
 
+    public function streamFile(string $fileId, ?string $rangeHeader = null): array
+    {
+        $this->ensureConfigured();
+
+        throw new StorageException('Google Drive live Range streaming requires connected OAuth tokens.');
+    }
+
     public function deleteFile(string $fileId): bool
     {
         $this->ensureConfigured();

@@ -69,12 +69,12 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ✅ | Playback APIs (`/playback`, `/playback/command`, `/playback/heartbeat`) + `PlaybackTest` (3 passed) |
 | ✅ | Flutter watch-room screen (`WatchRoomState`, `RoomDetailScreen` player/controls) + `watch_room_test.dart` (4/4 Flutter tests green) |
 
-## Phase 8 — Private playback (stop-and-report gate)
+## Phase 8 — Private playback ✅ COMPLETED (mocked provider; live Range gate pending Phase 2)
 | Status | Task |
 |---|---|
-| ⏳ | Authorized streaming endpoint (membership per request) |
-| ⏳ | Range/206 + seek tests (start/middle/end) + multi-viewer |
-| ⏳ | Bandwidth/resource report · **stop-and-report if Range fails** |
+| ✅ | Authorized streaming endpoint (`VideoStreamController`, membership per request, `Cache-Control: private, no-store`) |
+| ✅ | HTTP Range/206 + start/middle/end seek + `416`/`503`/`410` tests (`VideoStreamTest` passed with mocked provider) |
+| ⏳ | Live TeraBox/Google Drive Range bandwidth verification (when OAuth credentials connected) |
 
 ## Phase 9 — Chat, notifications, FCM 🔄 IN PROGRESS
 | Status | Task |

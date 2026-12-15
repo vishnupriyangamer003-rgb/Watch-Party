@@ -64,6 +64,13 @@ class TeraBoxStorage implements StorageProviderInterface
         throw new StorageException('TeraBox live file verification requires Phase 2 official API endpoints.');
     }
 
+    public function streamFile(string $fileId, ?string $rangeHeader = null): array
+    {
+        $this->ensureConfigured();
+
+        throw new StorageException('TeraBox live Range streaming requires Phase 2 official API endpoints.');
+    }
+
     public function deleteFile(string $fileId): bool
     {
         $this->ensureConfigured();
