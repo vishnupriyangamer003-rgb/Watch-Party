@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Services\Storage;
+
+class TeraBoxStorage implements StorageProviderInterface
+{
+    /**
+     * @param  array<string, mixed>  $credentials
+     */
+    public function __construct(
+        private readonly array $credentials = [],
+    ) {}
+
+    public function providerName(): string
+    {
+        return 'terabox';
+    }
+
+    public function isConfigured(): bool
+    {
+        return ! empty($this->credentials['access_token'])
+            && ! empty($this->credentials['app_key']);
+    }
+
+    public function getStorageUsage(): array
+    {
+        $this->ensureConfigured();
+
+        throw new StorageException('TeraBox live quota query requires Phase 2 official API endpoints.');
+    }
+
+    public function getFileMetadata(string $fileId): ?array
+    {
+        $this->ensureConfigured();
+
+        throw new StorageException('TeraBox live metadata lookup requires Phase 2 official API endpoints.');
+    }
+
+    public function deleteFile(string $fileId): bool
+    {
+        $this->ensureConfigured();
+
+        throw new StorageException('TeraBox live deletion requires Phase 2 official API endpoints.');
+    }
+
+    private function ensureConfigured(): void
+    {
+        if (! $this->isConfigured()) {
+            throw new StorageException('TeraBox credentials are not configured.');
+        }
+    }
+}

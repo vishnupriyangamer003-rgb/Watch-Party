@@ -96,6 +96,65 @@ class _AdminScreenState extends State<AdminScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Text('Cloud Storage Providers',
+                                style: Theme.of(context).textTheme.titleLarge),
+                            const SizedBox(height: 10),
+                            for (final sp in state.storageProviders)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: GlassCard(
+                                  tier: GlassTier.subtle,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 8),
+                                  borderRadius: 12,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              sp.displayLabel,
+                                              style: const TextStyle(fontWeight: FontWeight.w600),
+                                            ),
+                                            Text(
+                                              '${sp.isPrimary ? "Primary · " : ""}'
+                                              '${sp.hasCredentials ? "Credentials set" : "No credentials"}',
+                                              style: Theme.of(context).textTheme.bodySmall,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (sp.isEnabled && !sp.isPrimary)
+                                        TextButton(
+                                          key: Key('primary_${sp.provider}'),
+                                          onPressed: () => state.toggleStorageProvider(
+                                            sp.provider,
+                                            isPrimary: true,
+                                          ),
+                                          child: const Text('Set Primary'),
+                                        ),
+                                      Switch(
+                                        key: Key('switch_${sp.provider}'),
+                                        value: sp.isEnabled,
+                                        activeThumbColor: WpColors.accent,
+                                        onChanged: (val) => state.toggleStorageProvider(
+                                          sp.provider,
+                                          isEnabled: val,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      GlassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text('Rooms (${state.rooms.length})',
                                 style: Theme.of(context).textTheme.titleLarge),
                             const SizedBox(height: 10),

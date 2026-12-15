@@ -7,11 +7,13 @@ use App\Http\Resources\UserResource;
 use App\Models\AppNotification;
 use App\Models\AuditLog;
 use App\Models\ChatMessage;
+use App\Models\StorageProviderSetting;
 use App\Models\User;
 use App\Models\WatchRoom;
 use App\Services\AuditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AdminDashboardController extends Controller
 {
@@ -41,6 +43,14 @@ class AdminDashboardController extends Controller
             'storage' => [
                 'backend' => 'terabox',
                 'status' => 'awaiting_phase_2_gate',
+                'providers' => StorageProviderSetting::orderBy('id')->get()->map(
+                    fn (StorageProviderSetting $s) => [
+                        'provider' => $s->provider,
+                        'is_enabled' => (bool) $s->is_enabled,
+                        'is_primary' => (bool) $s->is_primary,
+                        'has_credentials' => $s->hasCredentials(),
+                    ]
+                ),
             ],
         ]);
     }
@@ -194,5 +204,95 @@ class AdminDashboardController extends Controller
                 'total' => $logs->total(),
             ],
         ]);
+    }
+
+    public function storageProviders(): JsonResponse
+    {
+        $providers = StorageProviderSetting::orderBy('id')->get()->map(
+            fn (StorageProviderSetting $s) => $this->formatStorageProvider($s)
+        );
+
+        return response()->json([
+            'storage_providers' => $providers,
+        ]);
+    }
+
+    public function updateStorageProvider(Request $request, string $provider): JsonResponse
+    {
+        if (! in_array($provider, StorageProviderSetting::PROVIDERS, true)) {
+            return response()->json(['message' => 'Unknown storage provider.'], 404);
+        }
+
+        $validated = $request->validate([
+            'is_enabled' => ['sometimes', 'boolean'],
+            'is_primary' => ['sometimes', 'boolean'],
+            'credentials' => ['sometimes', 'nullable', 'array'],
+        ]);
+
+        $setting = StorageProviderSetting::firstOrCreate(['provider' => $provider]);
+
+        DB::transaction(function () use ($setting, $validated, $request): void {
+            if (array_key_exists('is_enabled', $validated)) {
+                $setting->is_enabled = (bool) $validated['is_enabled'];
+            }
+
+            if (array_key_exists('is_primary', $validated)) {
+                $isPrimary = (bool) $validated['is_primary'];
+                $setting->is_primary = $isPrimary;
+                if ($isPrimary) {
+                    $setting->is_enabled = true;
+                    StorageProviderSetting::where('provider', '!=', $setting->provider)
+                        ->update(['is_primary' => false]);
+                }
+            }
+
+            if (! $setting->is_enabled) {
+                $setting->is_primary = false;
+            }
+
+            if (array_key_exists('credentials', $validated)) {
+                if ($validated['credentials'] === null) {
+                    $setting->credentials_encrypted = null;
+                } else {
+                    $setting->setCredentials($validated['credentials']);
+                }
+            }
+
+            $setting->updated_by = $request->user()->id;
+            $setting->save();
+
+            $this->audit->log(
+                $request->user(),
+                'storage.provider_updated',
+                'storage',
+                $setting->id,
+                [
+                    'provider' => $setting->provider,
+                    'is_enabled' => $setting->is_enabled,
+                    'is_primary' => $setting->is_primary,
+                    'credentials_updated' => array_key_exists('credentials', $validated),
+                ],
+                $request
+            );
+        });
+
+        return response()->json([
+            'storage_provider' => $this->formatStorageProvider($setting->fresh()),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatStorageProvider(StorageProviderSetting $setting): array
+    {
+        return [
+            'id' => $setting->id,
+            'provider' => $setting->provider,
+            'is_enabled' => (bool) $setting->is_enabled,
+            'is_primary' => (bool) $setting->is_primary,
+            'has_credentials' => $setting->hasCredentials(),
+            'updated_at' => $setting->updated_at?->toIso8601String(),
+        ];
     }
 }

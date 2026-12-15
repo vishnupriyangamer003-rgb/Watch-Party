@@ -101,6 +101,13 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ✅ | Flutter admin dashboard (`AdminState`, `AdminScreen`) + `admin_test.dart` (`6/6` Flutter tests green) |
 | ⏳ | Signed release APK + Ubuntu deployment + README final |
 
+## Phase 12 — Multi-Cloud Admin Switch (TeraBox + Google Drive) ✅ COMPLETED
+| Status | Task |
+|---|---|
+| ✅ | `storage_provider_settings` migration + `StorageProviderInterface`, `TeraBoxStorage`, `GoogleDriveStorage`, `StorageFactory` |
+| ✅ | Admin toggle API (`GET/PATCH /api/admin/storage-providers`) + audit logs (`StorageProviderSettingsTest` 3 passed) |
+| ✅ | Flutter `AdminScreen` two-switch UI (TeraBox + Google Drive) + `admin_test.dart` (`6/6` Flutter tests green) |
+
 ---
 
 ## Known issues / blocked

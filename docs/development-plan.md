@@ -95,6 +95,12 @@ Ordered phases with deliverables and gates. **A phase is complete only when its 
 - Signed release APK build (keystore never committed) · Ubuntu deployment guide (Nginx, systemd, HTTPS, MySQL/Redis hardening, Flutter web build reserved) · backup & recovery (mysqldump + temp-dir policy + TeraBox data ownership notes) · README final.
 - **Gate:** green suite + every master-prompt feature manually verified and listed in `docs/status.md`.
 
+## Phase 12 — Multi-Cloud Admin Switch (TeraBox + Google Drive)
+- Admin-only storage provider settings (`storage_provider_settings` table): independent enable/disable switches for **TeraBox** and **Google Drive**, plus primary provider selection and encrypted OAuth credential storage (`Crypt::encryptString`).
+- Modular `StorageProviderInterface` with `TeraBoxStorage`, `GoogleDriveStorage`, and `StorageFactory` resolving enabled providers from DB.
+- Admin API endpoints (`GET/PATCH /api/admin/storage-providers`) with audit logging + Flutter `AdminScreen` two-switch UI.
+- **Tests:** admin-only access, toggling both switches, primary selection, credential redaction, `StorageFactory` resolution, and Flutter switch widget tests.
+
 ---
 
 ## Testing Strategy

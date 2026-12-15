@@ -56,6 +56,35 @@ class AdminRoomItem {
   }
 }
 
+class StorageProviderItem {
+  StorageProviderItem({
+    required this.provider,
+    required this.isEnabled,
+    required this.isPrimary,
+    required this.hasCredentials,
+  });
+
+  final String provider;
+  final bool isEnabled;
+  final bool isPrimary;
+  final bool hasCredentials;
+
+  String get displayLabel => switch (provider) {
+        'terabox' => 'TeraBox',
+        'google_drive' => 'Google Drive',
+        _ => provider,
+      };
+
+  factory StorageProviderItem.fromJson(Map<String, dynamic> json) {
+    return StorageProviderItem(
+      provider: json['provider'] as String,
+      isEnabled: (json['is_enabled'] as bool?) ?? false,
+      isPrimary: (json['is_primary'] as bool?) ?? false,
+      hasCredentials: (json['has_credentials'] as bool?) ?? false,
+    );
+  }
+}
+
 class AdminState extends ChangeNotifier {
   AdminState(this.auth);
 
@@ -65,6 +94,7 @@ class AdminState extends ChangeNotifier {
   List<UserModel> users = [];
   List<AdminRoomItem> rooms = [];
   List<AuditLogItem> auditLogs = [];
+  List<StorageProviderItem> storageProviders = [];
   bool isLoading = false;
   String? errorMessage;
 
@@ -103,7 +133,35 @@ class AdminState extends ChangeNotifier {
       auditLogs = (aData['audit_logs'] as List<dynamic>? ?? [])
           .map((e) => AuditLogItem.fromJson(e as Map<String, dynamic>))
           .toList();
+
+      final sData = await auth.api.request(
+        method: 'GET',
+        path: '/api/admin/storage-providers',
+        token: auth.token,
+      );
+      storageProviders = (sData['storage_providers'] as List<dynamic>? ?? [])
+          .map((e) => StorageProviderItem.fromJson(e as Map<String, dynamic>))
+          .toList();
     });
+  }
+
+  Future<void> toggleStorageProvider(
+    String provider, {
+    bool? isEnabled,
+    bool? isPrimary,
+  }) async {
+    await _run(() async {
+      await auth.api.request(
+        method: 'PATCH',
+        path: '/api/admin/storage-providers/$provider',
+        token: auth.token,
+        body: {
+          if (isEnabled != null) 'is_enabled': isEnabled,
+          if (isPrimary != null) 'is_primary': isPrimary,
+        },
+      );
+    });
+    await loadAll();
   }
 
   Future<void> closeRoom(int roomId) async {

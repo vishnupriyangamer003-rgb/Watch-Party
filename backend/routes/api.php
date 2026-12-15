@@ -88,5 +88,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/rooms', [AdminDashboardController::class, 'rooms']);
         Route::post('/rooms/{room}/close', [AdminDashboardController::class, 'closeRoom']);
         Route::get('/audit-logs', [AdminDashboardController::class, 'auditLogs']);
+        Route::get('/storage-providers', [AdminDashboardController::class, 'storageProviders']);
+        Route::patch('/storage-providers/{provider}', [AdminDashboardController::class, 'updateStorageProvider']);
     });
 });

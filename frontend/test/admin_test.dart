@@ -8,6 +8,8 @@ void main() {
   testWidgets('admin dashboard shows overview, closes room, and displays audit logs',
       (WidgetTester tester) async {
     var roomStatus = 'active';
+    var teraboxEnabled = false;
+    var googleDriveEnabled = false;
     final logs = <Map<String, dynamic>>[];
 
     final client = ApiClient(
@@ -75,6 +77,36 @@ void main() {
         if (method == 'GET' && path == '/api/admin/audit-logs') {
           return {'audit_logs': logs};
         }
+        if (method == 'GET' && path == '/api/admin/storage-providers') {
+          return {
+            'storage_providers': [
+              {
+                'id': 1,
+                'provider': 'terabox',
+                'is_enabled': teraboxEnabled,
+                'is_primary': teraboxEnabled,
+                'has_credentials': false,
+              },
+              {
+                'id': 2,
+                'provider': 'google_drive',
+                'is_enabled': googleDriveEnabled,
+                'is_primary': !teraboxEnabled && googleDriveEnabled,
+                'has_credentials': false,
+              },
+            ],
+          };
+        }
+        if (method == 'PATCH' && path == '/api/admin/storage-providers/terabox') {
+          teraboxEnabled = body?['is_enabled'] as bool? ?? teraboxEnabled;
+          return {'storage_provider': {'provider': 'terabox', 'is_enabled': teraboxEnabled}};
+        }
+        if (method == 'PATCH' && path == '/api/admin/storage-providers/google_drive') {
+          googleDriveEnabled = body?['is_enabled'] as bool? ?? googleDriveEnabled;
+          return {
+            'storage_provider': {'provider': 'google_drive', 'is_enabled': googleDriveEnabled},
+          };
+        }
         return {};
       },
     );
@@ -91,11 +123,30 @@ void main() {
 
     expect(find.text('Admin Dashboard'), findsOneWidget);
     expect(find.text('awaiting_phase_2_gate'), findsOneWidget);
+
+    // Toggle both TeraBox and Google Drive switches
+    expect(find.text('TeraBox'), findsOneWidget);
+    expect(find.text('Google Drive'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('switch_terabox')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('switch_google_drive')));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Public Test Room (active) · 3 members'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Public Test Room (active) · 3 members'), findsOneWidget);
 
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(find.text('Public Test Room (closed) · 3 members'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('room.admin_closed · room#11 by root_admin'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('room.admin_closed · room#11 by root_admin'), findsOneWidget);
   });
 }
