@@ -81,3 +81,6 @@ flutter run                  # app on device/emulator
 - [ ] **Phase 9** — chat, reactions, notifications, FCM
 - [ ] **Phase 10** — deletion workflows + retry queue
 - [ ] **Phase 11** — Flutter admin dashboard, full tests, signed APK, deployment
+
+## Development rules
+- Every phase must pass its tests, update `docs/status.md`, and **commit its files in a dedicated phase-wise git commit before starting the next phase**.

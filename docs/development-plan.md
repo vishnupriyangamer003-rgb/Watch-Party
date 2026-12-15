@@ -18,6 +18,7 @@ Ordered phases with deliverables and gates. **A phase is complete only when its 
 10. No unrelated extra work without asking; keep the completed/pending/failed list current (`docs/status.md`).
 11. Ask before destructive database or cloud-storage changes.
 12. **Storage rule:** official TeraBox API only. Unofficial endpoints/scraper/cookie-auth/share-links = forbidden. API unavailable → stop and report.
+13. **Phase-wise Git commits:** before starting the next phase, stage and commit the current phase's files in a dedicated phase-wise commit (after tests pass and `docs/status.md` is updated).
 
 ---
 
@@ -111,4 +112,5 @@ Ordered phases with deliverables and gates. **A phase is complete only when its 
 - [ ] Tests written and passing (or manual verification documented)
 - [ ] Errors handled meaningfully; no silent failures
 - [ ] README + `docs/status.md` updated
+- [ ] Phase files committed in a dedicated phase-wise git commit before starting the next phase
 - [ ] All file changes reported to the owner
