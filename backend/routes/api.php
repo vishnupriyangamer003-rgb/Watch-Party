@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\ProfileController;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Controllers\Api\RoomController;
 use App\Http\Controllers\Api\RoomInvitationController;
+use App\Http\Controllers\Api\VideoUploadController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('accounts')->group(function (): void {
@@ -73,6 +74,11 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('/{room}/chat', [ChatController::class, 'store'])->middleware('throttle:30,1');
         Route::delete('/{room}/chat/{message}', [ChatController::class, 'destroy']);
         Route::post('/{room}/chat/{message}/reactions', [ChatController::class, 'toggleReaction']);
+
+        Route::get('/{room}/videos', [VideoUploadController::class, 'index']);
+        Route::post('/{room}/videos/upload/init', [VideoUploadController::class, 'initUpload']);
+        Route::post('/{room}/videos/{video}/upload/progress', [VideoUploadController::class, 'updateProgress']);
+        Route::post('/{room}/videos/{video}/upload/complete', [VideoUploadController::class, 'completeUpload']);
     });
 
     Route::prefix('notifications')->group(function (): void {

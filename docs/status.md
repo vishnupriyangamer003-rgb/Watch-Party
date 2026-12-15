@@ -47,13 +47,12 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ✅ | Friends, block, user search, rooms, permissions, and invitations APIs (`FriendsTest` 3 passed, `RoomsTest` 3 passed) |
 | ✅ | Flutter screens (`FriendsScreen`, `RoomsScreen`, `RoomDetailScreen`) + `flutter test` (`social_test.dart` passed; 3/3 Flutter tests green) |
 
-## Phase 5 — Storage abstraction + upload
+## Phase 5 — Storage abstraction + upload ✅ COMPLETED (mocked provider)
 | Status | Task |
 |---|---|
-| ⏳ | `storage/{base,terabox,storage_factory,exceptions}.py` (official API only) |
-| ⏳ | Models Video / VideoUpload / StorageFile + migrations |
-| ⏳ | Resumable upload API + Flutter upload screen (quota-gated) |
-| ⏳ | Tests with **mocked** TeraBox client |
+| ✅ | `videos`, `video_uploads`, `storage_files` migrations + models (`Video`, `VideoUpload`, `StorageFile`) |
+| ✅ | `VideoUploadController` (quota-gated, MIME/extension validated, `resumable_uri` redacted) + `VideoUploadTest` (2 passed with mocked `StorageProviderInterface`) |
+| ✅ | Flutter `VideoState` + Room Videos & Queue Upload UI (`RoomDetailScreen`) + `flutter test` (`6/6` green) |
 
 ## Phase 6 — Compression
 | Status | Task |

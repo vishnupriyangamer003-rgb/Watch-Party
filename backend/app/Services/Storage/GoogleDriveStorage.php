@@ -36,6 +36,20 @@ class GoogleDriveStorage implements StorageProviderInterface
         throw new StorageException('Google Drive live metadata lookup requires connected OAuth tokens.');
     }
 
+    public function initResumableUpload(string $storagePath, string $contentType, int $sizeBytes): string
+    {
+        $this->ensureConfigured();
+
+        throw new StorageException('Google Drive live resumable upload requires connected OAuth tokens.');
+    }
+
+    public function verifyFile(string $fileId, int $expectedSize): bool
+    {
+        $this->ensureConfigured();
+
+        throw new StorageException('Google Drive live file verification requires connected OAuth tokens.');
+    }
+
     public function deleteFile(string $fileId): bool
     {
         $this->ensureConfigured();

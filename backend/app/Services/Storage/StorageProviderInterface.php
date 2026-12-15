@@ -18,5 +18,9 @@ interface StorageProviderInterface
      */
     public function getFileMetadata(string $fileId): ?array;
 
+    public function initResumableUpload(string $storagePath, string $contentType, int $sizeBytes): string;
+
+    public function verifyFile(string $fileId, int $expectedSize): bool;
+
     public function deleteFile(string $fileId): bool;
 }

@@ -65,6 +65,9 @@ void main() {
             ],
           };
         }
+        if (method == 'GET' && path == '/api/rooms/7/videos') {
+          return {'videos': []};
+        }
         if (method == 'GET' && path == '/api/rooms/7/playback') {
           return {'playback': playback};
         }

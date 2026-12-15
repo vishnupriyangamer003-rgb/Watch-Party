@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/chat_notification_state.dart';
 import '../state/social_state.dart';
+import '../state/video_state.dart';
 import '../state/watch_room_state.dart';
 import '../theme/wp_theme.dart';
 import '../widgets/glass_widgets.dart';
@@ -23,19 +24,23 @@ class RoomDetailScreen extends StatefulWidget {
 class _RoomDetailScreenState extends State<RoomDetailScreen> {
   late final WatchRoomState _watchState;
   late final ChatState _chatState;
+  late final VideoState _videoState;
   final _youtubeController = TextEditingController();
   final _chatController = TextEditingController();
+  final _uploadTitleController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _watchState = WatchRoomState(widget.socialState.auth);
     _chatState = ChatState(widget.socialState.auth);
+    _videoState = VideoState(widget.socialState.auth);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.socialState.loadRoomDetails(widget.roomId);
       _watchState.loadPlayback(widget.roomId);
       _chatState.loadMessages(widget.roomId);
+      _videoState.loadVideos(widget.roomId);
     });
   }
 
@@ -43,8 +48,10 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   void dispose() {
     _youtubeController.dispose();
     _chatController.dispose();
+    _uploadTitleController.dispose();
     _watchState.dispose();
     _chatState.dispose();
+    _videoState.dispose();
     super.dispose();
   }
 
@@ -53,7 +60,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     return Scaffold(
       body: AmbientBackground(
         child: ListenableBuilder(
-          listenable: Listenable.merge([widget.socialState, _watchState, _chatState]),
+          listenable: Listenable.merge([widget.socialState, _watchState, _chatState, _videoState]),
           builder: (context, _) {
             final state = widget.socialState;
             final room = state.activeRoom;
@@ -214,6 +221,85 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                         youtubeId: id,
                                       );
                                       _youtubeController.clear();
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      // Room Videos & Upload Card
+                      GlassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Room Videos (${_videoState.videos.length})',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            if (_videoState.errorMessage != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                _videoState.errorMessage!,
+                                style: const TextStyle(color: WpColors.danger),
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            if (_videoState.videos.isEmpty)
+                              Text(
+                                'No uploaded videos yet.',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            for (final v in _videoState.videos)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: GlassCard(
+                                  tier: GlassTier.subtle,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 8),
+                                  borderRadius: 12,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '${v.title} · upload: ${v.uploadStatus} · proc: ${v.processingStatus}',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            if (canControl) ...[
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      key: const Key('upload_title_input'),
+                                      controller: _uploadTitleController,
+                                      decoration: const InputDecoration(
+                                        hintText: 'New video title (MP4)...',
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  GlassButton(
+                                    key: const Key('init_upload_btn'),
+                                    label: 'Queue Upload',
+                                    isPrimary: false,
+                                    onPressed: () {
+                                      final title = _uploadTitleController.text.trim();
+                                      if (title.isEmpty) return;
+                                      _videoState.initUpload(
+                                        roomId: widget.roomId,
+                                        title: title,
+                                        filename: '$title.mp4',
+                                        mimeType: 'video/mp4',
+                                        sizeBytes: 1048576,
+                                      );
+                                      _uploadTitleController.clear();
                                     },
                                   ),
                                 ],
