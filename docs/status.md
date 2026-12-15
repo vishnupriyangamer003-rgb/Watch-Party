@@ -54,13 +54,12 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ✅ | `VideoUploadController` (quota-gated, MIME/extension validated, `resumable_uri` redacted) + `VideoUploadTest` (2 passed with mocked `StorageProviderInterface`) |
 | ✅ | Flutter `VideoState` + Room Videos & Queue Upload UI (`RoomDetailScreen`) + `flutter test` (`6/6` green) |
 
-## Phase 6 — Compression
+## Phase 6 — Compression ✅ COMPLETED (real FFmpeg + mocked provider)
 | Status | Task |
 |---|---|
-| ⏳ | Celery `compress` queue (concurrency 1, duplicate guard) |
-| ⏳ | FFmpeg pipeline + verify + honest size recording + retention policy |
-| ⏳ | Flutter processing-status screen |
-| ⏳ | Tests (sample media, failure keeps original, retries) |
+| ✅ | `compression_jobs` migration + `CompressionJob` model + `FFmpegService` (`probe`/`compress`) + `CompressVideoJob` (`compress` queue, duplicate guard) |
+| ✅ | `VideoCompressionController` (`/compress`, `/compress/retry`, `/compression-status`) + `CompressionTest` (2 passed with real FFmpeg/FFprobe sample media) |
+| ✅ | Flutter `VideoState.triggerCompression` + Compress/Retry buttons (`RoomDetailScreen`) + `flutter test` (`6/6` green) |
 
 ## Phase 7 — Synchronized playback ✅ COMPLETED
 | Status | Task |

@@ -20,6 +20,13 @@ interface StorageProviderInterface
 
     public function initResumableUpload(string $storagePath, string $contentType, int $sizeBytes): string;
 
+    public function downloadFile(string $fileId, string $localPath): void;
+
+    /**
+     * @return array{provider_file_id: string, size_bytes: int}
+     */
+    public function uploadProcessedFile(string $localPath, string $storagePath, string $contentType): array;
+
     public function verifyFile(string $fileId, int $expectedSize): bool;
 
     public function deleteFile(string $fileId): bool;

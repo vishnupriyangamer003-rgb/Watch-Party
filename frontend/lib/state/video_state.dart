@@ -80,6 +80,22 @@ class VideoState extends ChangeNotifier {
     return ok;
   }
 
+  Future<bool> triggerCompression(int roomId, int videoId, {bool retry = false}) async {
+    final ok = await _run(() async {
+      await auth.api.request(
+        method: 'POST',
+        path: retry
+            ? '/api/rooms/$roomId/videos/$videoId/compress/retry'
+            : '/api/rooms/$roomId/videos/$videoId/compress',
+        token: auth.token,
+      );
+    });
+    if (ok) {
+      await loadVideos(roomId);
+    }
+    return ok;
+  }
+
   Future<bool> _run(Future<void> Function() action) async {
     isLoading = true;
     errorMessage = null;

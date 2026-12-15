@@ -43,6 +43,20 @@ class TeraBoxStorage implements StorageProviderInterface
         throw new StorageException('TeraBox live resumable upload requires Phase 2 official API endpoints.');
     }
 
+    public function downloadFile(string $fileId, string $localPath): void
+    {
+        $this->ensureConfigured();
+
+        throw new StorageException('TeraBox live download requires Phase 2 official API endpoints.');
+    }
+
+    public function uploadProcessedFile(string $localPath, string $storagePath, string $contentType): array
+    {
+        $this->ensureConfigured();
+
+        throw new StorageException('TeraBox live upload requires Phase 2 official API endpoints.');
+    }
+
     public function verifyFile(string $fileId, int $expectedSize): bool
     {
         $this->ensureConfigured();

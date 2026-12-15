@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\ProfileController;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Controllers\Api\RoomController;
 use App\Http\Controllers\Api\RoomInvitationController;
+use App\Http\Controllers\Api\VideoCompressionController;
 use App\Http\Controllers\Api\VideoUploadController;
 use Illuminate\Support\Facades\Route;
 
@@ -79,6 +80,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('/{room}/videos/upload/init', [VideoUploadController::class, 'initUpload']);
         Route::post('/{room}/videos/{video}/upload/progress', [VideoUploadController::class, 'updateProgress']);
         Route::post('/{room}/videos/{video}/upload/complete', [VideoUploadController::class, 'completeUpload']);
+        Route::get('/{room}/videos/{video}/compression-status', [VideoCompressionController::class, 'status']);
+        Route::post('/{room}/videos/{video}/compress', [VideoCompressionController::class, 'queue']);
+        Route::post('/{room}/videos/{video}/compress/retry', [VideoCompressionController::class, 'retry']);
     });
 
     Route::prefix('notifications')->group(function (): void {

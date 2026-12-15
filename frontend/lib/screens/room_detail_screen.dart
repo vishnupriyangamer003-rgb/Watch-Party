@@ -267,6 +267,21 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                           '${v.title} · upload: ${v.uploadStatus} · proc: ${v.processingStatus}',
                                         ),
                                       ),
+                                      if (canControl &&
+                                          v.uploadStatus == 'uploaded' &&
+                                          (v.processingStatus == 'none' ||
+                                              v.processingStatus == 'failed'))
+                                        TextButton(
+                                          key: Key('compress_btn_${v.id}'),
+                                          onPressed: () => _videoState.triggerCompression(
+                                            widget.roomId,
+                                            v.id,
+                                            retry: v.processingStatus == 'failed',
+                                          ),
+                                          child: Text(
+                                            v.processingStatus == 'failed' ? 'Retry' : 'Compress',
+                                          ),
+                                        ),
                                     ],
                                   ),
                                 ),
