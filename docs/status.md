@@ -76,13 +76,13 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ✅ | HTTP Range/206 + start/middle/end seek + `416`/`503`/`410` tests (`VideoStreamTest` passed with mocked provider) |
 | ⏳ | Live TeraBox/Google Drive Range bandwidth verification (when OAuth credentials connected) |
 
-## Phase 9 — Chat, notifications, FCM 🔄 IN PROGRESS
+## Phase 9 — Chat, notifications, FCM ✅ COMPLETED
 | Status | Task |
 |---|---|
 | ✅ | Real-time chat + reactions + soft-delete moderation (`ChatController`, Reverb events) |
 | ✅ | In-app notifications (`NotificationService` with secret/URL payload sanitization, `NotificationController`) + `ChatAndNotificationsTest` (2 passed) |
-| ✅ | Flutter chat panel (`RoomDetailScreen`), `NotificationsScreen`, bell badge (`DashboardShell`) + `chat_notifications_test.dart` (5/5 Flutter tests green) |
-| ⏳ | FCM behind `FCM_ENABLED` |
+| ✅ | Flutter chat panel (`RoomDetailScreen`), `NotificationsScreen`, bell badge (`DashboardShell`) + `chat_notifications_test.dart` (`6/6` Flutter tests green) |
+| ✅ | `fcm_tokens` migration + `POST /api/accounts/me/fcm-token` behind `FCM_ENABLED` (`AccountsTest` verified) |
 
 ## Phase 10 — Deletion ✅ COMPLETED (mocked provider)
 | Status | Task |
@@ -95,7 +95,7 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | Status | Task |
 |---|---|
 | ✅ | Append-only `audit_logs` + `AuditService` + Admin API (`/api/admin/overview`, `/users`, `/rooms`, `/audit-logs`) + `AdminDashboardTest` (3 passed) |
-| ✅ | Backend PHPUnit suite green (`24 passed, 225 assertions`) |
+| ✅ | Backend PHPUnit suite green (`38 passed, 351 assertions`) |
 | ✅ | Flutter admin dashboard (`AdminState`, `AdminScreen`) + `admin_test.dart` (`6/6` Flutter tests green) |
 | ⏳ | Signed release APK + Ubuntu deployment + README final |
 

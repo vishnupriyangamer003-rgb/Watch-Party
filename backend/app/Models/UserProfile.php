@@ -19,7 +19,15 @@ class UserProfile extends Model
         'bio',
         'avatar_path',
         'phone_whatsapp',
+        'fcm_tokens',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'fcm_tokens' => 'array',
+        ];
+    }
 
     /**
      * @return BelongsTo<User, $this>

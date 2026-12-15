@@ -106,4 +106,31 @@ class ProfileController extends Controller
             'last_seen_at' => $user->last_seen_at?->toIso8601String(),
         ]);
     }
+
+    public function registerFcmToken(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string', 'min:10', 'max:512'],
+        ]);
+
+        if (! config('watchparty.fcm_enabled', false)) {
+            return response()->json([
+                'enabled' => false,
+                'message' => 'FCM push is disabled.',
+            ]);
+        }
+
+        $user = $request->user();
+        $profile = $user->profile()->firstOrCreate(['user_id' => $user->id]);
+        $tokens = $profile->fcm_tokens ?? [];
+        if (! in_array($validated['token'], $tokens, true)) {
+            $tokens[] = $validated['token'];
+            $profile->update(['fcm_tokens' => $tokens]);
+        }
+
+        return response()->json([
+            'enabled' => true,
+            'tokens_count' => count($tokens),
+        ]);
+    }
 }

@@ -30,6 +30,7 @@ Route::prefix('accounts')->group(function (): void {
         Route::patch('/me', [ProfileController::class, 'update']);
         Route::post('/me/avatar', [ProfileController::class, 'uploadAvatar']);
         Route::post('/me/presence', [ProfileController::class, 'updatePresence']);
+        Route::post('/me/fcm-token', [ProfileController::class, 'registerFcmToken']);
         Route::get('/avatar/{user}', [ProfileController::class, 'showAvatar']);
     });
 });

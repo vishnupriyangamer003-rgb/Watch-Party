@@ -190,4 +190,22 @@ class AccountsTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('is_online', false);
     }
+
+    public function test_fcm_token_registration_respects_feature_flag(): void
+    {
+        $user = User::factory()->create();
+        $token = $user->createToken('t')->plainTextToken;
+
+        config(['watchparty.fcm_enabled' => false]);
+        $this->withToken($token)->postJson('/api/accounts/me/fcm-token', [
+            'token' => 'device-fcm-token-123456',
+        ])->assertStatus(200)->assertJsonPath('enabled', false);
+
+        config(['watchparty.fcm_enabled' => true]);
+        $this->withToken($token)->postJson('/api/accounts/me/fcm-token', [
+            'token' => 'device-fcm-token-123456',
+        ])->assertStatus(200)
+            ->assertJsonPath('enabled', true)
+            ->assertJsonPath('tokens_count', 1);
+    }
 }

@@ -12,4 +12,5 @@ return [
     'keep_originals' => (bool) env('KEEP_ORIGINALS', false),
     'ffmpeg_bin' => (string) env('FFMPEG_BIN', 'ffmpeg'),
     'ffprobe_bin' => (string) env('FFPROBE_BIN', 'ffprobe'),
+    'fcm_enabled' => (bool) env('FCM_ENABLED', false),
 ];
