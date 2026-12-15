@@ -63,12 +63,12 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ⏳ | Flutter processing-status screen |
 | ⏳ | Tests (sample media, failure keeps original, retries) |
 
-## Phase 7 — Synchronized playback 🔄 IN PROGRESS
+## Phase 7 — Synchronized playback ✅ COMPLETED
 | Status | Task |
 |---|---|
 | ✅ | Reverb channel auth (`room.{roomId}`), server-authoritative `PlaybackStateService` + `PlaybackStateUpdated` broadcast |
 | ✅ | Playback APIs (`/playback`, `/playback/command`, `/playback/heartbeat`) + `PlaybackTest` (3 passed) |
-| ⏳ | Flutter watch-room screen (player + YouTube IFrame webview) + `flutter test` |
+| ✅ | Flutter watch-room screen (`WatchRoomState`, `RoomDetailScreen` player/controls) + `watch_room_test.dart` (4/4 Flutter tests green) |
 
 ## Phase 8 — Private playback (stop-and-report gate)
 | Status | Task |

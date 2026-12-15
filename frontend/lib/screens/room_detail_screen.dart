@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../state/social_state.dart';
+import '../state/watch_room_state.dart';
 import '../theme/wp_theme.dart';
 import '../widgets/glass_widgets.dart';
 
@@ -19,12 +20,25 @@ class RoomDetailScreen extends StatefulWidget {
 }
 
 class _RoomDetailScreenState extends State<RoomDetailScreen> {
+  late final WatchRoomState _watchState;
+  final _youtubeController = TextEditingController();
+
   @override
   void initState() {
     super.initState();
+    _watchState = WatchRoomState(widget.socialState.auth);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.socialState.loadRoomDetails(widget.roomId);
+      if (!mounted) return;
+      widget.socialState.loadRoomDetails(widget.roomId);
+      _watchState.loadPlayback(widget.roomId);
     });
+  }
+
+  @override
+  void dispose() {
+    _youtubeController.dispose();
+    _watchState.dispose();
+    super.dispose();
   }
 
   @override
@@ -32,12 +46,14 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     return Scaffold(
       body: AmbientBackground(
         child: ListenableBuilder(
-          listenable: widget.socialState,
+          listenable: Listenable.merge([widget.socialState, _watchState]),
           builder: (context, _) {
             final state = widget.socialState;
             final room = state.activeRoom;
             final myRole = state.activeRoomRole ?? 'member';
             final isStaff = myRole == 'owner' || myRole == 'moderator';
+            final canControl = isStaff || myRole == 'host';
+            final playback = _watchState.playback;
 
             return Column(
               children: [
@@ -75,6 +91,131 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                   child: ListView(
                     padding: const EdgeInsets.all(20),
                     children: [
+                      // Watch Room Player Frame
+                      GlassCard(
+                        tier: GlassTier.strong,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              height: 170,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(14),
+                                gradient: const LinearGradient(
+                                  colors: [Color(0xCC0F172A), Color(0xCC1E1B4B)],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                ),
+                                border: Border.all(color: WpColors.glassBorder),
+                              ),
+                              child: Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      (playback?.isPlaying ?? false)
+                                          ? Icons.pause_circle_outline_rounded
+                                          : Icons.play_circle_outline_rounded,
+                                      size: 46,
+                                      color: WpColors.accent,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      playback?.youtubeId != null
+                                          ? 'YouTube: ${playback!.youtubeId}'
+                                          : 'No video selected',
+                                      style: const TextStyle(fontWeight: FontWeight.w600),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      playback == null
+                                          ? 'Syncing...'
+                                          : '${playback.isPlaying ? "Playing" : "Paused"} · '
+                                              '${playback.currentPositionSeconds.toStringAsFixed(1)}s · '
+                                              '${playback.playbackRate}x · v${playback.version}',
+                                      style: Theme.of(context).textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (canControl) ...[
+                              const SizedBox(height: 14),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  GlassButton(
+                                    key: const Key('playback_toggle_btn'),
+                                    label: (playback?.isPlaying ?? false) ? 'Pause' : 'Play',
+                                    icon: (playback?.isPlaying ?? false)
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    onPressed: () => _watchState.sendCommand(
+                                      widget.roomId,
+                                      (playback?.isPlaying ?? false) ? 'pause' : 'play',
+                                    ),
+                                  ),
+                                  GlassButton(
+                                    key: const Key('playback_seek_fwd_btn'),
+                                    label: '+10s',
+                                    isPrimary: false,
+                                    onPressed: () => _watchState.sendCommand(
+                                      widget.roomId,
+                                      'seek',
+                                      positionSeconds:
+                                          (playback?.currentPositionSeconds ?? 0) + 10,
+                                    ),
+                                  ),
+                                  GlassButton(
+                                    key: const Key('playback_rate_btn'),
+                                    label: (playback?.playbackRate ?? 1.0) == 1.0 ? '1.5x' : '1.0x',
+                                    isPrimary: false,
+                                    onPressed: () => _watchState.sendCommand(
+                                      widget.roomId,
+                                      'set_rate',
+                                      playbackRate:
+                                          (playback?.playbackRate ?? 1.0) == 1.0 ? 1.5 : 1.0,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      key: const Key('youtube_id_input'),
+                                      controller: _youtubeController,
+                                      decoration: const InputDecoration(
+                                        hintText: 'YouTube Video ID (e.g. dQw4w9WgXcQ)',
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  GlassButton(
+                                    key: const Key('load_youtube_btn'),
+                                    label: 'Load',
+                                    isPrimary: false,
+                                    onPressed: () {
+                                      final id = _youtubeController.text.trim();
+                                      if (id.isEmpty) return;
+                                      _watchState.sendCommand(
+                                        widget.roomId,
+                                        'change_video',
+                                        youtubeId: id,
+                                      );
+                                      _youtubeController.clear();
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
                       GlassCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
