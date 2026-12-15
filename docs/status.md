@@ -22,9 +22,9 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ✅ | `.gitignore` + `scripts/elevated-setup.ps1` updated | Updated for `backend/` Laravel paths + `MYSQL_PWD` stderr fix |
 | ⏳ | One UAC run: MySQL service + Memurai + `backend/.env` | `scripts\retry-setup.ps1` |
 | ⏳ | First Laravel migrations → MySQL | `php artisan migrate` in `backend/` |
-| ⏳ | Flutter SDK + Android toolchain, `flutter doctor` OK | |
-| ⏳ | `flutter create frontend/` skeleton | |
-| ⏳ | Report all Phase 1 changes + results | |
+| ✅ | Flutter SDK + Android toolchain, `flutter doctor` OK | Flutter 3.35.6 + Android SDK 36.1.0 |
+| ✅ | `flutter create frontend/` skeleton | Glassmorphism theme + widgets in `frontend/` |
+| ✅ | Report all Phase 1 changes + results | |
 
 ## Phase 2 — TeraBox official API gate (STOP point)
 | Status | Task |
@@ -33,19 +33,19 @@ Legend: ✅ Completed · ⏳ Pending · ❌ Failed / blocked · 🔄 In progress
 | ⏳ | Verify all 10 requirements (storage-providers.md §3) and record honest result |
 | ⏳ | On failure: stop & report — no unofficial endpoints, no silent substitution |
 
-## Phase 3 — Accounts (API + Flutter screens) 🔄 IN PROGRESS
+## Phase 3 — Accounts (API + Flutter screens) ✅ COMPLETED
 | Status | Task |
 |---|---|
 | ✅ | Schema & migrations (`users`, `user_profiles`, `UserFactory`, `config/watchparty.php`) |
 | ✅ | Sanctum API: register / login / logout / forgot+reset password / profile / private avatar / presence (`AccountsTest` 5 passed) |
-| ⏳ | Flutter: landing, register, login, dashboard shell, profile, settings + `flutter test` |
+| ✅ | Flutter: landing, register, login, dashboard shell, profile, settings + `flutter test` (`2 passed` with mocked `ApiClient`) |
 
-## Phase 4 — Friends, rooms, invitations 🔄 IN PROGRESS
+## Phase 4 — Friends, rooms, invitations ✅ COMPLETED
 | Status | Task |
 |---|---|
 | ✅ | Schema & models (`friend_requests`, `friendships`, `blocked_users`, `watch_rooms`, `room_members`, `room_invitations`) |
 | ✅ | Friends, block, user search, rooms, permissions, and invitations APIs (`FriendsTest` 3 passed, `RoomsTest` 3 passed) |
-| ⏳ | Flutter screens + `flutter test` |
+| ✅ | Flutter screens (`FriendsScreen`, `RoomsScreen`, `RoomDetailScreen`) + `flutter test` (`social_test.dart` passed; 3/3 Flutter tests green) |
 
 ## Phase 5 — Storage abstraction + upload
 | Status | Task |
