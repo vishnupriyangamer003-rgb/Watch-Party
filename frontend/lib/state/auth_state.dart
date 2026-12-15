@@ -56,6 +56,18 @@ class AuthState extends ChangeNotifier {
 
   bool get isAuthenticated => token != null && user != null;
 
+  Future<bool> quickEnter({required String name}) async {
+    return _run(() async {
+      final data = await api.request(
+        method: 'POST',
+        path: '/api/accounts/quick-enter',
+        body: {'name': name.trim()},
+      );
+      token = data['token'] as String;
+      user = UserModel.fromJson(data['user'] as Map<String, dynamic>);
+    });
+  }
+
   Future<bool> login({required String email, required String password}) async {
     return _run(() async {
       final data = await api.request(

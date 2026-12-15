@@ -20,6 +20,7 @@ Route::prefix('accounts')->group(function (): void {
     Route::middleware('throttle:10,1')->group(function (): void {
         Route::post('/register', [AuthController::class, 'register']);
         Route::post('/login', [AuthController::class, 'login']);
+        Route::post('/quick-enter', [AuthController::class, 'quickEnter']);
         Route::post('/password/forgot', [AuthController::class, 'forgotPassword']);
         Route::post('/password/reset', [AuthController::class, 'resetPassword']);
     });

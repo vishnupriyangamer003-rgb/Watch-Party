@@ -59,6 +59,48 @@ class AuthController extends Controller
         ], 201);
     }
 
+    public function quickEnter(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:100'],
+        ]);
+
+        $displayName = trim($validated['name']);
+        $slug = Str::slug($displayName, '_');
+        if (strlen($slug) < 2) {
+            $slug = 'viewer';
+        }
+        $suffix = Str::lower(Str::random(6));
+        $username = substr($slug, 0, 120)."_{$suffix}";
+
+        $user = DB::transaction(function () use ($displayName, $username): User {
+            $user = User::create([
+                'username' => $username,
+                'email' => $username.'@guest.watchparty.local',
+                'role' => 'member',
+                'is_verified' => true,
+                'is_active' => true,
+                'last_seen_at' => now(),
+                'email_verified_at' => now(),
+                'password' => Str::random(32),
+            ]);
+
+            UserProfile::create([
+                'user_id' => $user->id,
+                'display_name' => $displayName,
+            ]);
+
+            return $user->load('profile');
+        });
+
+        $token = $user->createToken('quick_enter')->plainTextToken;
+
+        return response()->json([
+            'token' => $token,
+            'user' => new UserResource($user),
+        ], 201);
+    }
+
     public function login(Request $request): JsonResponse
     {
         $validated = $request->validate([

@@ -208,4 +208,15 @@ class AccountsTest extends TestCase
             ->assertJsonPath('enabled', true)
             ->assertJsonPath('tokens_count', 1);
     }
+
+    public function test_quick_enter_by_name_creates_session_and_token(): void
+    {
+        $resp = $this->postJson('/api/accounts/quick-enter', [
+            'name' => 'Alex Guest',
+        ]);
+
+        $resp->assertStatus(201)
+            ->assertJsonStructure(['token', 'user' => ['id', 'username', 'profile']])
+            ->assertJsonPath('user.profile.display_name', 'Alex Guest');
+    }
 }

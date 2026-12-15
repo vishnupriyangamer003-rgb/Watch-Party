@@ -14,6 +14,24 @@ void main() {
         Map<String, dynamic>? body,
         String? token,
       }) async {
+        if (method == 'POST' && path == '/api/accounts/quick-enter') {
+          return {
+            'token': 'mock-quick-token',
+            'user': {
+              'id': 3,
+              'username': 'quick_alex',
+              'email': 'quick_alex@guest.watchparty.local',
+              'role': 'member',
+              'is_online': true,
+              'profile': {
+                'display_name': body?['name'],
+                'bio': null,
+                'has_avatar': false,
+              },
+            },
+          };
+        }
+
         if (method == 'POST' && path == '/api/accounts/login') {
           if (body?['password'] != 'SecretPass123!') {
             throw ApiException(401, 'Invalid credentials.');
@@ -138,5 +156,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome, New Viewer'), findsOneWidget);
+  });
+
+  testWidgets('quick enter by name opens dashboard directly', (WidgetTester tester) async {
+    final authState = buildMockAuthState();
+    await tester.pumpWidget(WatchPartyApp(authState: authState));
+
+    await tester.enterText(find.byKey(const Key('quick_name_input')), 'Quick Alex');
+    await tester.tap(find.byKey(const Key('quick_enter_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome, Quick Alex'), findsOneWidget);
   });
 }
