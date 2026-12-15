@@ -13,4 +13,6 @@ return [
     'ffmpeg_bin' => (string) env('FFMPEG_BIN', 'ffmpeg'),
     'ffprobe_bin' => (string) env('FFPROBE_BIN', 'ffprobe'),
     'fcm_enabled' => (bool) env('FCM_ENABLED', false),
+    'storage_backend' => (string) env('STORAGE_BACKEND', 'terabox'),
+    'storage_local_root' => (string) env('STORAGE_LOCAL_ROOT', storage_path('app/private_media')),
 ];

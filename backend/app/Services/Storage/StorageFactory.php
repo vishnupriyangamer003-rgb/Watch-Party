@@ -8,6 +8,10 @@ class StorageFactory
 {
     public function provider(string $name): StorageProviderInterface
     {
+        if ($name === 'local') {
+            return new LocalStorage((string) config('watchparty.storage_local_root'));
+        }
+
         $setting = StorageProviderSetting::where('provider', $name)->first();
 
         if (! $setting || ! $setting->is_enabled) {
@@ -19,6 +23,10 @@ class StorageFactory
 
     public function activeProvider(): StorageProviderInterface
     {
+        if (config('watchparty.storage_backend') === 'local') {
+            return new LocalStorage((string) config('watchparty.storage_local_root'));
+        }
+
         $setting = StorageProviderSetting::where('is_enabled', true)
             ->orderByDesc('is_primary')
             ->first();

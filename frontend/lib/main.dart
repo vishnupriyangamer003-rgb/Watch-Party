@@ -43,6 +43,13 @@ class _WatchPartyAppState extends State<WatchPartyApp> {
             _AuthView.landing => LandingScreen(
                 onLoginTap: () => setState(() => _view = _AuthView.login),
                 onRegisterTap: () => setState(() => _view = _AuthView.register),
+                initialServerUrl: widget.authState.api.baseUrl,
+                onServerUrlChanged: (url) {
+                  final trimmed = url.trim();
+                  if (trimmed.isNotEmpty) {
+                    widget.authState.api.baseUrl = trimmed;
+                  }
+                },
               ),
             _AuthView.login => LoginScreen(
                 authState: widget.authState,

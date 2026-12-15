@@ -3,15 +3,38 @@ import 'package:flutter/material.dart';
 import '../theme/wp_theme.dart';
 import '../widgets/glass_widgets.dart';
 
-class LandingScreen extends StatelessWidget {
+class LandingScreen extends StatefulWidget {
   const LandingScreen({
     super.key,
     required this.onLoginTap,
     required this.onRegisterTap,
+    this.initialServerUrl,
+    this.onServerUrlChanged,
   });
 
   final VoidCallback onLoginTap;
   final VoidCallback onRegisterTap;
+  final String? initialServerUrl;
+  final ValueChanged<String>? onServerUrlChanged;
+
+  @override
+  State<LandingScreen> createState() => _LandingScreenState();
+}
+
+class _LandingScreenState extends State<LandingScreen> {
+  late final TextEditingController _serverController;
+
+  @override
+  void initState() {
+    super.initState();
+    _serverController = TextEditingController(text: widget.initialServerUrl ?? '');
+  }
+
+  @override
+  void dispose() {
+    _serverController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +82,7 @@ class LandingScreen extends StatelessWidget {
                       child: GlassButton(
                         label: 'Sign In',
                         icon: Icons.login_rounded,
-                        onPressed: onLoginTap,
+                        onPressed: widget.onLoginTap,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -69,9 +92,20 @@ class LandingScreen extends StatelessWidget {
                         label: 'Create Account',
                         icon: Icons.person_add_alt_1_rounded,
                         isPrimary: false,
-                        onPressed: onRegisterTap,
+                        onPressed: widget.onRegisterTap,
                       ),
                     ),
+                    if (widget.onServerUrlChanged != null) ...[
+                      const SizedBox(height: 18),
+                      TextField(
+                        controller: _serverController,
+                        decoration: const InputDecoration(
+                          labelText: 'Server URL',
+                          hintText: 'http://192.168.29.204:8000',
+                        ),
+                        onChanged: widget.onServerUrlChanged,
+                      ),
+                    ],
                   ],
                 ),
               ),

@@ -34,6 +34,8 @@ class StorageProviderSettingsTest extends TestCase
 
     public function test_admin_can_toggle_both_terabox_and_google_drive_and_set_primary(): void
     {
+        config(['watchparty.storage_backend' => 'terabox']);
+
         $admin = User::factory()->create(['role' => 'admin']);
         $token = $admin->createToken('t')->plainTextToken;
 
