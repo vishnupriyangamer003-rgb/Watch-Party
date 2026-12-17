@@ -23,6 +23,7 @@ class WatchRoom extends Model
         'current_video_id',
         'scheduled_video_id',
         'scheduled_start_at',
+        'drive_folder_id',
         'current_host_id',
     ];
 

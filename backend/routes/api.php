@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\FriendController;
+use App\Http\Controllers\Api\GoogleDriveOAuthController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PlaybackController;
 use App\Http\Controllers\Api\ProfileController;
@@ -15,6 +16,9 @@ use App\Http\Controllers\Api\VideoDeletionController;
 use App\Http\Controllers\Api\VideoStreamController;
 use App\Http\Controllers\Api\VideoUploadController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/google-drive/connect', [GoogleDriveOAuthController::class, 'connect']);
+Route::get('/google-drive/callback', [GoogleDriveOAuthController::class, 'callback']);
 
 Route::prefix('accounts')->group(function (): void {
     Route::middleware('throttle:10,1')->group(function (): void {

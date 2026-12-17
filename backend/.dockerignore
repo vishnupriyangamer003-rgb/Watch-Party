@@ -1,0 +1,11 @@
+vendor/
+node_modules/
+.env
+.env.*
+!.env.example
+.git/
+.phpunit.cache/
+storage/app/google/*.json
+storage/app/private_media/*
+storage/logs/*.log
+tests/

@@ -15,4 +15,6 @@ return [
     'fcm_enabled' => (bool) env('FCM_ENABLED', false),
     'storage_backend' => (string) env('STORAGE_BACKEND', 'terabox'),
     'storage_local_root' => (string) env('STORAGE_LOCAL_ROOT', storage_path('app/private_media')),
+    'google_credentials_path' => (string) env('GOOGLE_DRIVE_CREDENTIALS_PATH', storage_path('app/google/credentials.json')),
+    'google_root_folder_id' => env('GOOGLE_DRIVE_ROOT_FOLDER_ID', '1OHsBZr4VTgT63nkAxLDADXHXCP7ehmnK'),
 ];

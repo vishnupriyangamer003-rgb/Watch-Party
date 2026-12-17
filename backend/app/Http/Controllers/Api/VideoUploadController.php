@@ -11,6 +11,7 @@ use App\Models\VideoUpload;
 use App\Models\WatchRoom;
 use App\Services\NotificationService;
 use App\Services\Playback\PlaybackStateService;
+use App\Services\Storage\GoogleDriveStorage;
 use App\Services\Storage\StorageException;
 use App\Services\Storage\StorageFactory;
 use Carbon\Carbon;
@@ -113,7 +114,12 @@ class VideoUploadController extends Controller
 
         try {
             $provider = $this->storageFactory->activeProvider();
-            $stored = $provider->uploadProcessedFile($file->getRealPath(), $storagePath, $mimeType);
+            if ($provider instanceof GoogleDriveStorage) {
+                $folderId = $provider->ensureRoomFolder($room);
+                $stored = $provider->uploadProcessedFile($file->getRealPath(), $storagePath, $mimeType, $folderId);
+            } else {
+                $stored = $provider->uploadProcessedFile($file->getRealPath(), $storagePath, $mimeType);
+            }
         } catch (StorageException $e) {
             return response()->json(['message' => $e->getMessage()], 503);
         }
