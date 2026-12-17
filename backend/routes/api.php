@@ -81,6 +81,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('/{room}/chat/{message}/reactions', [ChatController::class, 'toggleReaction']);
 
         Route::get('/{room}/videos', [VideoUploadController::class, 'index']);
+        Route::post('/{room}/videos/upload', [VideoUploadController::class, 'uploadDirect']);
         Route::post('/{room}/videos/upload/init', [VideoUploadController::class, 'initUpload']);
         Route::post('/{room}/videos/{video}/upload/progress', [VideoUploadController::class, 'updateProgress']);
         Route::post('/{room}/videos/{video}/upload/complete', [VideoUploadController::class, 'completeUpload']);

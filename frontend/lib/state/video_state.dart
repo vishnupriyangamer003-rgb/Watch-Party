@@ -39,6 +39,7 @@ class VideoState extends ChangeNotifier {
 
   List<VideoItem> videos = [];
   bool isLoading = false;
+  bool isUploading = false;
   String? errorMessage;
   String? statusNotice;
 
@@ -53,6 +54,53 @@ class VideoState extends ChangeNotifier {
           .map((e) => VideoItem.fromJson(e as Map<String, dynamic>))
           .toList();
     });
+  }
+
+  Future<Map<String, dynamic>?> uploadVideoFile({
+    required int roomId,
+    required String filename,
+    List<int>? bytes,
+    String? filePath,
+    String? title,
+    bool autoPlay = true,
+    DateTime? scheduledStartAt,
+  }) async {
+    isUploading = true;
+    errorMessage = null;
+    statusNotice = null;
+    notifyListeners();
+
+    Map<String, dynamic>? result;
+    try {
+      result = await auth.api.uploadMultipart(
+        path: '/api/rooms/$roomId/videos/upload',
+        fieldName: 'video',
+        filename: filename,
+        bytes: bytes,
+        filePath: filePath,
+        token: auth.token,
+        fields: {
+          if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+          'auto_play': autoPlay ? '1' : '0',
+          if (scheduledStartAt != null)
+            'scheduled_start_at': scheduledStartAt.toUtc().toIso8601String(),
+        },
+      );
+      statusNotice = scheduledStartAt != null
+          ? 'Video uploaded & scheduled!'
+          : 'Video uploaded & streaming to room!';
+      await loadVideos(roomId);
+      return result;
+    } on ApiException catch (e) {
+      errorMessage = e.message;
+      return null;
+    } catch (e) {
+      errorMessage = 'Upload error: $e';
+      return null;
+    } finally {
+      isUploading = false;
+      notifyListeners();
+    }
   }
 
   Future<bool> initUpload({

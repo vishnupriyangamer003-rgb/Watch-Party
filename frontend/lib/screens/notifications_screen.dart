@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../state/chat_notification_state.dart';
+import '../state/social_state.dart';
 import '../theme/wp_theme.dart';
 import '../widgets/glass_widgets.dart';
+import 'room_detail_screen.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key, required this.notificationState});
@@ -96,6 +98,26 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                     ],
                                   ),
                                 ),
+                                if (n.type == 'stream_started' &&
+                                    n.payload?['room_id'] != null)
+                                  TextButton(
+                                    onPressed: () {
+                                      final roomId =
+                                          (n.payload!['room_id'] as num).toInt();
+                                      if (!n.isRead) {
+                                        state.markRead(n.id);
+                                      }
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => RoomDetailScreen(
+                                            socialState: SocialState(state.auth),
+                                            roomId: roomId,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    child: const Text('Join'),
+                                  ),
                                 if (!n.isRead)
                                   TextButton(
                                     onPressed: () => state.markRead(n.id),

@@ -37,10 +37,13 @@ class PlaybackController extends Controller
 
         return response()->json([
             'version' => $state['version'],
+            'video_id' => $state['video_id'],
             'is_playing' => $state['is_playing'],
             'playback_rate' => $state['playback_rate'],
             'current_position_seconds' => $state['current_position_seconds'],
             'server_time_ms' => $state['server_time_ms'],
+            'scheduled_video_id' => $state['scheduled_video_id'] ?? null,
+            'scheduled_start_at' => $state['scheduled_start_at'] ?? null,
         ]);
     }
 
@@ -67,6 +70,7 @@ class PlaybackController extends Controller
             'playback_rate' => ['required_if:command,set_rate', 'nullable', 'numeric', 'min:0.5', 'max:2.0'],
             'video_id' => ['nullable', 'integer'],
             'youtube_id' => ['nullable', 'string', 'max:32', 'regex:/^[A-Za-z0-9_-]{6,32}$/'],
+            'auto_play' => ['nullable', 'boolean'],
             'expected_version' => ['nullable', 'integer', 'min:1'],
         ]);
 

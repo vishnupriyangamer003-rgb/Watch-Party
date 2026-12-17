@@ -1,4 +1,10 @@
+import 'dart:async';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:video_player/video_player.dart';
 
 import '../state/chat_notification_state.dart';
 import '../state/social_state.dart';
@@ -25,9 +31,14 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   late final WatchRoomState _watchState;
   late final ChatState _chatState;
   late final VideoState _videoState;
-  final _youtubeController = TextEditingController();
   final _chatController = TextEditingController();
-  final _uploadTitleController = TextEditingController();
+
+  VideoPlayerController? _videoController;
+  int? _activeVideoId;
+  bool _isInitializingPlayer = false;
+  String? _playerError;
+  DateTime? _scheduledStartAt;
+  Timer? _countdownTimer;
 
   @override
   void initState() {
@@ -35,10 +46,19 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     _watchState = WatchRoomState(widget.socialState.auth);
     _chatState = ChatState(widget.socialState.auth);
     _videoState = VideoState(widget.socialState.auth);
+    _watchState.addListener(_onPlaybackChanged);
+
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _watchState.playback?.scheduledStartAt != null) {
+        setState(() {});
+      }
+    });
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.socialState.loadRoomDetails(widget.roomId);
       _watchState.loadPlayback(widget.roomId);
+      _watchState.startSyncPolling(widget.roomId);
       _chatState.loadMessages(widget.roomId);
       _videoState.loadVideos(widget.roomId);
     });
@@ -46,13 +66,184 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
   @override
   void dispose() {
-    _youtubeController.dispose();
+    _countdownTimer?.cancel();
+    _watchState.removeListener(_onPlaybackChanged);
+    _videoController?.dispose();
     _chatController.dispose();
-    _uploadTitleController.dispose();
     _watchState.dispose();
     _chatState.dispose();
     _videoState.dispose();
     super.dispose();
+  }
+
+  void _onPlaybackChanged() {
+    final playback = _watchState.playback;
+    if (playback == null) return;
+
+    if (playback.videoId != null && playback.videoId != _activeVideoId) {
+      _initVideoPlayer(playback.videoId!);
+      return;
+    }
+
+    _syncVideoController(playback);
+  }
+
+  Future<void> _initVideoPlayer(int videoId) async {
+    if (_isInitializingPlayer && _activeVideoId == videoId) return;
+    _isInitializingPlayer = true;
+    _activeVideoId = videoId;
+    _playerError = null;
+
+    final oldController = _videoController;
+    _videoController = null;
+    await oldController?.dispose();
+
+    final baseUrl = widget.socialState.auth.api.baseUrl;
+    final token = widget.socialState.auth.token ?? '';
+    final streamUri = Uri.parse(
+      '$baseUrl/api/rooms/${widget.roomId}/videos/$videoId/stream',
+    );
+
+    final controller = VideoPlayerController.networkUrl(
+      streamUri,
+      httpHeaders: {
+        if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+      },
+    );
+
+    try {
+      await controller.initialize();
+      await controller.setVolume(1.0);
+      if (!mounted || _activeVideoId != videoId) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _videoController = controller;
+        _isInitializingPlayer = false;
+      });
+      final playback = _watchState.playback;
+      if (playback != null) {
+        await _syncVideoController(playback);
+      }
+    } on MissingPluginException {
+      await controller.dispose();
+      if (mounted) {
+        setState(() {
+          _isInitializingPlayer = false;
+        });
+      }
+    } on PlatformException catch (e) {
+      await controller.dispose();
+      if (mounted) {
+        setState(() {
+          _isInitializingPlayer = false;
+          _playerError = e.message ?? 'Unable to play video';
+        });
+      }
+    } catch (e) {
+      await controller.dispose();
+      if (mounted) {
+        setState(() {
+          _isInitializingPlayer = false;
+          _playerError = 'Stream error: $e';
+        });
+      }
+    }
+  }
+
+  Future<void> _syncVideoController(PlaybackStateModel playback) async {
+    final controller = _videoController;
+    if (controller == null || !controller.value.isInitialized) return;
+
+    final targetSeconds = playback.currentPositionSeconds;
+    final localSeconds = controller.value.position.inMilliseconds / 1000.0;
+    if ((localSeconds - targetSeconds).abs() > 1.8) {
+      final duration = controller.value.duration;
+      final clampedMs = (targetSeconds * 1000)
+          .round()
+          .clamp(0, duration.inMilliseconds);
+      await controller.seekTo(Duration(milliseconds: clampedMs));
+    }
+
+    if (playback.isPlaying && !controller.value.isPlaying) {
+      await controller.play();
+    } else if (!playback.isPlaying && controller.value.isPlaying) {
+      await controller.pause();
+    }
+  }
+
+  Future<void> _pickScheduleDateTime() async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _scheduledStartAt ?? now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(
+        _scheduledStartAt ?? now.add(const Duration(minutes: 5)),
+      ),
+    );
+    if (time == null || !mounted) return;
+
+    setState(() {
+      _scheduledStartAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    });
+  }
+
+  Future<void> _pickAndUploadVideo() async {
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.video,
+      withData: kIsWeb,
+    );
+    if (picked == null || picked.files.isEmpty) return;
+
+    final file = picked.files.first;
+    final scheduled = _scheduledStartAt != null &&
+            _scheduledStartAt!.isAfter(DateTime.now())
+        ? _scheduledStartAt
+        : null;
+
+    final data = await _videoState.uploadVideoFile(
+      roomId: widget.roomId,
+      filename: file.name,
+      bytes: file.bytes,
+      filePath: kIsWeb ? null : file.path,
+      autoPlay: scheduled == null,
+      scheduledStartAt: scheduled,
+    );
+
+    if (data != null && data['playback'] is Map<String, dynamic>) {
+      _watchState.applyPlaybackJson(data['playback'] as Map<String, dynamic>);
+      setState(() {
+        _scheduledStartAt = null;
+      });
+    }
+  }
+
+  String _formatDuration(double seconds) {
+    final total = seconds.round().clamp(0, 864000);
+    final hrs = total ~/ 3600;
+    final mins = (total % 3600) ~/ 60;
+    final secs = total % 60;
+    if (hrs > 0) {
+      return '${hrs.toString().padLeft(2, '0')}:'
+          '${mins.toString().padLeft(2, '0')}:'
+          '${secs.toString().padLeft(2, '0')}';
+    }
+    return '${mins.toString().padLeft(2, '0')}:'
+        '${secs.toString().padLeft(2, '0')}';
   }
 
   @override
@@ -60,7 +251,9 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     return Scaffold(
       body: AmbientBackground(
         child: ListenableBuilder(
-          listenable: Listenable.merge([widget.socialState, _watchState, _chatState, _videoState]),
+          listenable: Listenable.merge(
+            [widget.socialState, _watchState, _chatState, _videoState],
+          ),
           builder: (context, _) {
             final state = widget.socialState;
             final room = state.activeRoom;
@@ -68,6 +261,20 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
             final isStaff = myRole == 'owner' || myRole == 'moderator';
             final canControl = isStaff || myRole == 'host';
             final playback = _watchState.playback;
+            final scheduledAt = playback?.scheduledStartAt;
+            final countdownRemaining = scheduledAt != null
+                ? scheduledAt.difference(DateTime.now())
+                : null;
+            final showCountdown =
+                countdownRemaining != null && !countdownRemaining.isNegative;
+
+            final controller = _videoController;
+            final isPlayerReady =
+                controller != null && controller.value.isInitialized;
+            final durationSeconds = isPlayerReady
+                ? controller.value.duration.inMilliseconds / 1000.0
+                : 0.0;
+            final currentPos = playback?.currentPositionSeconds ?? 0.0;
 
             return Column(
               children: [
@@ -88,7 +295,10 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                       if (room != null)
                         GlassCard(
                           tier: GlassTier.subtle,
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
                           borderRadius: 999,
                           child: Text(
                             room.inviteCode,
@@ -105,54 +315,137 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                   child: ListView(
                     padding: const EdgeInsets.all(20),
                     children: [
-                      // Watch Room Player Frame
+                      if (showCountdown) ...[
+                        GlassCard(
+                          tier: GlassTier.medium,
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.timer_outlined,
+                                color: WpColors.accent,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Stream scheduled — starts in '
+                                  '${_formatDuration(countdownRemaining.inSeconds.toDouble())}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      // Watch Room Video & Audio Player Frame
                       GlassCard(
                         tier: GlassTier.strong,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Container(
-                              height: 170,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(14),
-                                gradient: const LinearGradient(
-                                  colors: [Color(0xCC0F172A), Color(0xCC1E1B4B)],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: Container(
+                                height: 210,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xCC0F172A),
+                                      Color(0xCC1E1B4B),
+                                    ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  ),
+                                  border: Border.all(
+                                    color: WpColors.glassBorder,
+                                  ),
                                 ),
-                                border: Border.all(color: WpColors.glassBorder),
-                              ),
-                              child: Center(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      (playback?.isPlaying ?? false)
-                                          ? Icons.pause_circle_outline_rounded
-                                          : Icons.play_circle_outline_rounded,
-                                      size: 46,
-                                      color: WpColors.accent,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      playback?.youtubeId != null
-                                          ? 'YouTube: ${playback!.youtubeId}'
-                                          : 'No video selected',
-                                      style: const TextStyle(fontWeight: FontWeight.w600),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      playback == null
-                                          ? 'Syncing...'
-                                          : '${playback.isPlaying ? "Playing" : "Paused"} · '
-                                              '${playback.currentPositionSeconds.toStringAsFixed(1)}s · '
-                                              '${playback.playbackRate}x · v${playback.version}',
-                                      style: Theme.of(context).textTheme.bodySmall,
-                                    ),
-                                  ],
-                                ),
+                                child: isPlayerReady
+                                    ? Center(
+                                        child: AspectRatio(
+                                          aspectRatio:
+                                              controller.value.aspectRatio,
+                                          child: VideoPlayer(controller),
+                                        ),
+                                      )
+                                    : Center(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              (playback?.isPlaying ?? false)
+                                                  ? Icons.pause_circle_outline_rounded
+                                                  : Icons.play_circle_outline_rounded,
+                                              size: 46,
+                                              color: WpColors.accent,
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              _playerError != null
+                                                  ? _playerError!
+                                                  : playback?.videoId != null
+                                                      ? 'Streaming Video #${playback!.videoId} (Audio On)'
+                                                      : 'No video uploaded yet',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              playback == null
+                                                  ? 'Syncing...'
+                                                  : '${playback.isPlaying ? "Playing" : "Paused"} · '
+                                                      '${_formatDuration(currentPos)}',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                               ),
                             ),
+                            if (isPlayerReady) ...[
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Text(
+                                    _formatDuration(currentPos),
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                  Expanded(
+                                    child: Slider(
+                                      value: currentPos.clamp(
+                                        0.0,
+                                        durationSeconds > 0
+                                            ? durationSeconds
+                                            : 1.0,
+                                      ),
+                                      max: durationSeconds > 0
+                                          ? durationSeconds
+                                          : 1.0,
+                                      onChanged: canControl
+                                          ? (val) => _watchState.sendCommand(
+                                                widget.roomId,
+                                                'seek',
+                                                positionSeconds: val,
+                                              )
+                                          : null,
+                                    ),
+                                  ),
+                                  Text(
+                                    _formatDuration(durationSeconds),
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ],
                             if (canControl) ...[
                               const SizedBox(height: 14),
                               Wrap(
@@ -161,67 +454,61 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                 alignment: WrapAlignment.center,
                                 children: [
                                   GlassButton(
-                                    key: const Key('playback_toggle_btn'),
-                                    label: (playback?.isPlaying ?? false) ? 'Pause' : 'Play',
-                                    icon: (playback?.isPlaying ?? false)
-                                        ? Icons.pause_rounded
-                                        : Icons.play_arrow_rounded,
-                                    onPressed: () => _watchState.sendCommand(
-                                      widget.roomId,
-                                      (playback?.isPlaying ?? false) ? 'pause' : 'play',
-                                    ),
-                                  ),
-                                  GlassButton(
-                                    key: const Key('playback_seek_fwd_btn'),
-                                    label: '+10s',
+                                    key: const Key('playback_seek_back_10m_btn'),
+                                    label: '-10m',
                                     isPrimary: false,
                                     onPressed: () => _watchState.sendCommand(
                                       widget.roomId,
                                       'seek',
                                       positionSeconds:
-                                          (playback?.currentPositionSeconds ?? 0) + 10,
+                                          (currentPos - 600).clamp(0.0, 864000.0),
                                     ),
                                   ),
                                   GlassButton(
-                                    key: const Key('playback_rate_btn'),
-                                    label: (playback?.playbackRate ?? 1.0) == 1.0 ? '1.5x' : '1.0x',
+                                    key: const Key('playback_seek_back_30s_btn'),
+                                    label: '-30s',
                                     isPrimary: false,
                                     onPressed: () => _watchState.sendCommand(
                                       widget.roomId,
-                                      'set_rate',
-                                      playbackRate:
-                                          (playback?.playbackRate ?? 1.0) == 1.0 ? 1.5 : 1.0,
+                                      'seek',
+                                      positionSeconds:
+                                          (currentPos - 30).clamp(0.0, 864000.0),
                                     ),
                                   ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: TextField(
-                                      key: const Key('youtube_id_input'),
-                                      controller: _youtubeController,
-                                      decoration: const InputDecoration(
-                                        hintText: 'YouTube Video ID (e.g. dQw4w9WgXcQ)',
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
                                   GlassButton(
-                                    key: const Key('load_youtube_btn'),
-                                    label: 'Load',
+                                    key: const Key('playback_toggle_btn'),
+                                    label: (playback?.isPlaying ?? false)
+                                        ? 'Pause'
+                                        : 'Play',
+                                    icon: (playback?.isPlaying ?? false)
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    onPressed: () => _watchState.sendCommand(
+                                      widget.roomId,
+                                      (playback?.isPlaying ?? false)
+                                          ? 'pause'
+                                          : 'play',
+                                    ),
+                                  ),
+                                  GlassButton(
+                                    key: const Key('playback_seek_fwd_30s_btn'),
+                                    label: '+30s',
                                     isPrimary: false,
-                                    onPressed: () {
-                                      final id = _youtubeController.text.trim();
-                                      if (id.isEmpty) return;
-                                      _watchState.sendCommand(
-                                        widget.roomId,
-                                        'change_video',
-                                        youtubeId: id,
-                                      );
-                                      _youtubeController.clear();
-                                    },
+                                    onPressed: () => _watchState.sendCommand(
+                                      widget.roomId,
+                                      'seek',
+                                      positionSeconds: currentPos + 30,
+                                    ),
+                                  ),
+                                  GlassButton(
+                                    key: const Key('playback_seek_fwd_10m_btn'),
+                                    label: '+10m',
+                                    isPrimary: false,
+                                    onPressed: () => _watchState.sendCommand(
+                                      widget.roomId,
+                                      'seek',
+                                      positionSeconds: currentPos + 600,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -230,7 +517,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      // Room Videos & Upload Card
+                      // Mobile Video Upload & Room Videos Card
                       GlassCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -239,11 +526,20 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                               'Room Videos (${_videoState.videos.length})',
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
+                            if (_videoState.isUploading) ...[
+                              const SizedBox(height: 10),
+                              const LinearProgressIndicator(),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Uploading video to room...',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
                             if (_videoState.statusNotice != null) ...[
                               const SizedBox(height: 6),
                               Text(
                                 _videoState.statusNotice!,
-                                style: const TextStyle(color: WpColors.warning),
+                                style: const TextStyle(color: WpColors.accent),
                               ),
                             ],
                             if (_videoState.errorMessage != null) ...[
@@ -256,7 +552,9 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                             const SizedBox(height: 10),
                             if (_videoState.videos.isEmpty)
                               Text(
-                                'No uploaded videos yet.',
+                                canControl
+                                    ? 'Pick a video from your device to play for everyone in the room.'
+                                    : 'Waiting for room admin to upload a video.',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             for (final v in _videoState.videos)
@@ -265,38 +563,52 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                 child: GlassCard(
                                   tier: GlassTier.subtle,
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 8),
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
                                   borderRadius: 12,
                                   child: Row(
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          '${v.title} · upload: ${v.uploadStatus} · proc: ${v.processingStatus}',
+                                          v.title,
+                                          style: TextStyle(
+                                            fontWeight: playback?.videoId == v.id
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: playback?.videoId == v.id
+                                                ? WpColors.accent
+                                                : WpColors.textPrimary,
+                                          ),
                                         ),
                                       ),
-                                      if (canControl &&
-                                          v.uploadStatus == 'uploaded' &&
-                                          (v.processingStatus == 'none' ||
-                                              v.processingStatus == 'failed'))
-                                        TextButton(
-                                          key: Key('compress_btn_${v.id}'),
-                                          onPressed: () => _videoState.triggerCompression(
-                                            widget.roomId,
-                                            v.id,
-                                            retry: v.processingStatus == 'failed',
+                                      if (canControl)
+                                        IconButton(
+                                          key: Key('play_video_${v.id}'),
+                                          tooltip: 'Play in room',
+                                          icon: const Icon(
+                                            Icons.play_arrow_rounded,
+                                            color: WpColors.accent,
                                           ),
-                                          child: Text(
-                                            v.processingStatus == 'failed' ? 'Retry' : 'Compress',
+                                          onPressed: () =>
+                                              _watchState.sendCommand(
+                                            widget.roomId,
+                                            'change_video',
+                                            videoId: v.id,
+                                            autoPlay: true,
                                           ),
                                         ),
                                       if (canControl)
                                         IconButton(
                                           key: Key('delete_video_${v.id}'),
                                           tooltip: 'Delete video',
-                                          icon: const Icon(Icons.delete_outline_rounded,
-                                              size: 18, color: WpColors.danger),
-                                          onPressed: () =>
-                                              _videoState.deleteVideo(widget.roomId, v.id),
+                                          icon: const Icon(
+                                            Icons.delete_outline_rounded,
+                                            size: 18,
+                                            color: WpColors.danger,
+                                          ),
+                                          onPressed: () => _videoState
+                                              .deleteVideo(widget.roomId, v.id),
                                         ),
                                     ],
                                   ),
@@ -304,34 +616,56 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                               ),
                             if (canControl) ...[
                               const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: TextField(
-                                      key: const Key('upload_title_input'),
-                                      controller: _uploadTitleController,
-                                      decoration: const InputDecoration(
-                                        hintText: 'New video title (MP4)...',
+                              if (_scheduledStartAt != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.schedule_rounded,
+                                        size: 16,
+                                        color: WpColors.accent,
                                       ),
-                                    ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'Scheduled: ${_scheduledStartAt!.toLocal()}',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall,
+                                        ),
+                                      ),
+                                      TextButton(
+                                        onPressed: () => setState(
+                                          () => _scheduledStartAt = null,
+                                        ),
+                                        child: const Text('Clear'),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 8),
+                                ),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
                                   GlassButton(
-                                    key: const Key('init_upload_btn'),
-                                    label: 'Queue Upload',
+                                    key: const Key('pick_upload_video_btn'),
+                                    label: _scheduledStartAt != null
+                                        ? 'Upload & Schedule'
+                                        : 'Upload Video from Device',
+                                    icon: Icons.upload_file_rounded,
+                                    onPressed: _videoState.isUploading
+                                        ? null
+                                        : _pickAndUploadVideo,
+                                  ),
+                                  GlassButton(
+                                    key: const Key('schedule_timer_btn'),
+                                    label: 'Schedule Date/Time',
+                                    icon: Icons.calendar_today_rounded,
                                     isPrimary: false,
-                                    onPressed: () {
-                                      final title = _uploadTitleController.text.trim();
-                                      if (title.isEmpty) return;
-                                      _videoState.initUpload(
-                                        roomId: widget.roomId,
-                                        title: title,
-                                        filename: '$title.mp4',
-                                        mimeType: 'video/mp4',
-                                        sizeBytes: 1048576,
-                                      );
-                                      _uploadTitleController.clear();
-                                    },
+                                    onPressed: _videoState.isUploading
+                                        ? null
+                                        : _pickScheduleDateTime,
                                   ),
                                 ],
                               ),
@@ -361,13 +695,16 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                 child: GlassCard(
                                   tier: GlassTier.subtle,
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 8),
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
                                   borderRadius: 12,
                                   child: Row(
                                     children: [
                                       Expanded(
                                         child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
                                             Text(
                                               msg.displayName ?? msg.username,
@@ -391,15 +728,22 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                                     : WpColors.textPrimary,
                                               ),
                                             ),
-                                            if (!msg.isDeleted && msg.reactions.isNotEmpty)
+                                            if (!msg.isDeleted &&
+                                                msg.reactions.isNotEmpty)
                                               Padding(
-                                                padding: const EdgeInsets.only(top: 4),
+                                                padding:
+                                                    const EdgeInsets.only(top: 4),
                                                 child: Wrap(
                                                   spacing: 6,
                                                   children: [
-                                                    for (final r in msg.reactions)
-                                                      Text('${r.emoji} ${r.count}',
-                                                          style: const TextStyle(fontSize: 12)),
+                                                    for (final r
+                                                        in msg.reactions)
+                                                      Text(
+                                                        '${r.emoji} ${r.count}',
+                                                        style: const TextStyle(
+                                                          fontSize: 12,
+                                                        ),
+                                                      ),
                                                   ],
                                                 ),
                                               ),
@@ -410,17 +754,28 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                         IconButton(
                                           tooltip: 'React',
                                           icon: const Text('🔥'),
-                                          onPressed: () => _chatState.toggleReaction(
-                                              widget.roomId, msg.id, '🔥'),
+                                          onPressed: () =>
+                                              _chatState.toggleReaction(
+                                            widget.roomId,
+                                            msg.id,
+                                            '🔥',
+                                          ),
                                         ),
                                         if (isStaff ||
-                                            msg.userId == widget.socialState.auth.user?.id)
+                                            msg.userId ==
+                                                widget.socialState.auth.user?.id)
                                           IconButton(
                                             tooltip: 'Delete message',
-                                            icon: const Icon(Icons.delete_outline_rounded,
-                                                size: 18, color: WpColors.danger),
+                                            icon: const Icon(
+                                              Icons.delete_outline_rounded,
+                                              size: 18,
+                                              color: WpColors.danger,
+                                            ),
                                             onPressed: () =>
-                                                _chatState.deleteMessage(widget.roomId, msg.id),
+                                                _chatState.deleteMessage(
+                                              widget.roomId,
+                                              msg.id,
+                                            ),
                                           ),
                                       ],
                                     ],
@@ -471,7 +826,9 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                 child: GlassCard(
                                   tier: GlassTier.subtle,
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 10),
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
                                   borderRadius: 14,
                                   child: Row(
                                     children: [
@@ -487,8 +844,12 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                             m.userId,
                                             'kick',
                                           ),
-                                          child: const Text('Kick',
-                                              style: TextStyle(color: WpColors.warning)),
+                                          child: const Text(
+                                            'Kick',
+                                            style: TextStyle(
+                                              color: WpColors.warning,
+                                            ),
+                                          ),
                                         ),
                                         TextButton(
                                           onPressed: () => state.moderateMember(
@@ -496,8 +857,12 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                             m.userId,
                                             'ban',
                                           ),
-                                          child: const Text('Ban',
-                                              style: TextStyle(color: WpColors.danger)),
+                                          child: const Text(
+                                            'Ban',
+                                            style: TextStyle(
+                                              color: WpColors.danger,
+                                            ),
+                                          ),
                                         ),
                                       ],
                                     ],

@@ -9,8 +9,11 @@ use App\Models\User;
 use App\Models\Video;
 use App\Models\VideoUpload;
 use App\Models\WatchRoom;
+use App\Services\NotificationService;
+use App\Services\Playback\PlaybackStateService;
 use App\Services\Storage\StorageException;
 use App\Services\Storage\StorageFactory;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +32,8 @@ class VideoUploadController extends Controller
 
     public function __construct(
         private readonly StorageFactory $storageFactory,
+        private readonly PlaybackStateService $playback,
+        private readonly NotificationService $notifications,
     ) {}
 
     public function index(Request $request, WatchRoom $room): JsonResponse
@@ -45,6 +50,136 @@ class VideoUploadController extends Controller
         return response()->json([
             'videos' => $videos->map(fn (Video $v) => $this->formatVideo($v)),
         ]);
+    }
+
+    public function uploadDirect(Request $request, WatchRoom $room): JsonResponse
+    {
+        $user = $request->user();
+        $membership = $this->activeMembership($room, $user);
+
+        if (! $membership || ! in_array($membership->role, ['owner', 'host', 'moderator'], true)) {
+            return response()->json(['message' => 'Only room owner, host, or moderator can upload videos.'], 403);
+        }
+
+        if ($room->status !== 'active') {
+            return response()->json(['message' => 'Room is closed.'], 410);
+        }
+
+        $maxBytes = (int) config('watchparty.max_upload_size_bytes', 2147483648);
+        $quotaBytes = (int) config('watchparty.storage_user_quota_bytes', 5368709120);
+
+        $validated = $request->validate([
+            'video' => ['required', 'file'],
+            'title' => ['nullable', 'string', 'min:1', 'max:200'],
+            'auto_play' => ['nullable', 'boolean'],
+            'scheduled_start_at' => ['nullable', 'date'],
+        ]);
+
+        $file = $request->file('video');
+        if (! $file || ! $file->isValid()) {
+            return response()->json(['message' => 'Invalid video file upload.'], 422);
+        }
+
+        $originalName = $file->getClientOriginalName() ?: 'video.mp4';
+        $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION));
+        if (! in_array($ext, self::ALLOWED_EXTENSIONS, true)) {
+            return response()->json(['message' => 'Unsupported video file extension.'], 422);
+        }
+
+        $sizeBytes = (int) $file->getSize();
+        if ($sizeBytes <= 0 || $sizeBytes > $maxBytes) {
+            return response()->json(['message' => 'Video file size is out of allowed bounds.'], 422);
+        }
+
+        $usedBytes = (int) Video::where('owner_id', $user->id)
+            ->whereNull('deleted_at')
+            ->sum('original_size_bytes');
+
+        if (($usedBytes + $sizeBytes) > $quotaBytes) {
+            return response()->json(['message' => 'User storage quota exceeded.'], 422);
+        }
+
+        $mimeType = $file->getMimeType() ?: 'video/mp4';
+        if (! in_array($mimeType, self::ALLOWED_MIME_TYPES, true)) {
+            $mimeType = match ($ext) {
+                'webm' => 'video/webm',
+                'mkv' => 'video/x-matroska',
+                'mov' => 'video/quicktime',
+                default => 'video/mp4',
+            };
+        }
+
+        $storagePath = 'WatchParty/originals/'.Str::uuid()->toString().".{$ext}";
+
+        try {
+            $provider = $this->storageFactory->activeProvider();
+            $stored = $provider->uploadProcessedFile($file->getRealPath(), $storagePath, $mimeType);
+        } catch (StorageException $e) {
+            return response()->json(['message' => $e->getMessage()], 503);
+        }
+
+        $title = trim((string) ($validated['title'] ?? ''));
+        if ($title === '') {
+            $title = pathinfo($originalName, PATHINFO_FILENAME) ?: 'Room Video';
+        }
+
+        $video = DB::transaction(function () use ($user, $room, $title, $originalName, $sizeBytes, $mimeType, $provider, $stored, $storagePath): Video {
+            $video = Video::create([
+                'owner_id' => $user->id,
+                'room_id' => $room->id,
+                'source_type' => 'upload',
+                'title' => $title,
+                'original_filename' => basename($originalName),
+                'original_size_bytes' => $sizeBytes,
+                'mime_type' => $mimeType,
+                'visibility' => 'room',
+                'upload_status' => 'uploaded',
+                'processing_status' => 'ready',
+            ]);
+
+            $storageFile = StorageFile::create([
+                'provider' => $provider->providerName(),
+                'provider_file_id' => $stored['provider_file_id'],
+                'storage_path' => $storagePath,
+                'video_id' => $video->id,
+                'role' => 'original',
+                'content_type' => $mimeType,
+                'size_bytes' => (int) ($stored['size_bytes'] ?? $sizeBytes),
+                'verification_state' => 'verified',
+                'deletion_state' => 'none',
+            ]);
+
+            $video->update(['original_file_id' => $storageFile->id]);
+
+            return $video->fresh();
+        });
+
+        $scheduledAt = ! empty($validated['scheduled_start_at'])
+            ? Carbon::parse($validated['scheduled_start_at'])
+            : null;
+        $autoPlay = array_key_exists('auto_play', $validated) ? (bool) $validated['auto_play'] : true;
+
+        if ($scheduledAt !== null && $scheduledAt->isFuture()) {
+            $room->update([
+                'scheduled_video_id' => $video->id,
+                'scheduled_start_at' => $scheduledAt,
+            ]);
+            $playbackState = $this->playback->getState($room->fresh());
+        } else {
+            $result = $this->playback->applyCommand($room, $user, 'change_video', [
+                'video_id' => $video->id,
+                'auto_play' => $autoPlay,
+            ]);
+            $playbackState = $result['state'];
+            if ($autoPlay) {
+                $this->notifications->notifyRoomStreamStarted($room, $video->id, $user->id);
+            }
+        }
+
+        return response()->json([
+            'video' => $this->formatVideo($video),
+            'playback' => $playbackState,
+        ], 201);
     }
 
     public function initUpload(Request $request, WatchRoom $room): JsonResponse

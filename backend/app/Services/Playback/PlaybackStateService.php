@@ -5,17 +5,59 @@ namespace App\Services\Playback;
 use App\Events\PlaybackStateUpdated;
 use App\Models\User;
 use App\Models\WatchRoom;
+use App\Services\NotificationService;
 use Illuminate\Support\Facades\Cache;
 use InvalidArgumentException;
 
 class PlaybackStateService
 {
+    public function __construct(
+        private readonly ?NotificationService $notifications = null,
+    ) {}
+
     /**
      * @return array<string, mixed>
      */
     public function getState(WatchRoom $room, ?int $nowMs = null): array
     {
         $nowMs ??= $this->nowMs();
+
+        if ($room->scheduled_start_at !== null && $room->scheduled_video_id !== null && now()->greaterThanOrEqualTo($room->scheduled_start_at)) {
+            $scheduledVideoId = (int) $room->scheduled_video_id;
+            $updated = WatchRoom::where('id', $room->id)
+                ->whereNotNull('scheduled_start_at')
+                ->update([
+                    'current_video_id' => $scheduledVideoId,
+                    'scheduled_video_id' => null,
+                    'scheduled_start_at' => null,
+                ]);
+
+            if ($updated > 0) {
+                $room->refresh();
+                $current = Cache::get($this->cacheKey($room->id));
+                $version = is_array($current) ? ((int) ($current['version'] ?? 1) + 1) : 1;
+                $next = [
+                    'room_id' => $room->id,
+                    'video_id' => $scheduledVideoId,
+                    'youtube_id' => null,
+                    'is_playing' => true,
+                    'position_seconds' => 0.0,
+                    'playback_rate' => is_array($current) ? (float) ($current['playback_rate'] ?? 1.0) : 1.0,
+                    'version' => $version,
+                    'updated_by' => $room->owner_id,
+                    'updated_at_ms' => $nowMs,
+                ];
+                Cache::forever($this->cacheKey($room->id), $next);
+                $snapshot = $this->withComputedPosition($next, $nowMs, $room);
+                event(new PlaybackStateUpdated($room->id, $snapshot));
+                ($this->notifications ?? app(NotificationService::class))
+                    ->notifyRoomStreamStarted($room, $scheduledVideoId, $room->owner_id);
+
+                return $snapshot;
+            }
+            $room->refresh();
+        }
+
         $state = Cache::get($this->cacheKey($room->id));
 
         if (! is_array($state)) {
@@ -23,7 +65,7 @@ class PlaybackStateService
             Cache::forever($this->cacheKey($room->id), $state);
         }
 
-        return $this->withComputedPosition($state, $nowMs);
+        return $this->withComputedPosition($state, $nowMs, $room);
     }
 
     /**
@@ -81,10 +123,16 @@ class PlaybackStateService
                 break;
 
             case 'change_video':
-                $next['video_id'] = isset($payload['video_id']) ? (int) $payload['video_id'] : null;
+                $videoId = isset($payload['video_id']) ? (int) $payload['video_id'] : null;
+                $next['video_id'] = $videoId;
                 $next['youtube_id'] = isset($payload['youtube_id']) ? (string) $payload['youtube_id'] : null;
                 $next['position_seconds'] = 0.0;
-                $next['is_playing'] = false;
+                $next['is_playing'] = (bool) ($payload['auto_play'] ?? false);
+                $room->update([
+                    'current_video_id' => $videoId,
+                    'scheduled_video_id' => null,
+                    'scheduled_start_at' => null,
+                ]);
                 break;
 
             default:
@@ -97,7 +145,7 @@ class PlaybackStateService
 
         Cache::forever($this->cacheKey($room->id), $next);
 
-        $snapshot = $this->withComputedPosition($next, $nowMs);
+        $snapshot = $this->withComputedPosition($next, $nowMs, $room);
         event(new PlaybackStateUpdated($room->id, $snapshot));
 
         return [
@@ -145,11 +193,13 @@ class PlaybackStateService
      * @param  array<string, mixed>  $state
      * @return array<string, mixed>
      */
-    private function withComputedPosition(array $state, int $nowMs): array
+    private function withComputedPosition(array $state, int $nowMs, ?WatchRoom $room = null): array
     {
         return array_merge($state, [
             'current_position_seconds' => $this->computePosition($state, $nowMs),
             'server_time_ms' => $nowMs,
+            'scheduled_video_id' => $room?->scheduled_video_id,
+            'scheduled_start_at' => $room?->scheduled_start_at?->toIso8601String(),
         ]);
     }
 

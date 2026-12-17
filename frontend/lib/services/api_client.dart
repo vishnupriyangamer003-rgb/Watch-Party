@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
+
 class ApiException implements Exception {
   ApiException(this.statusCode, this.message, {this.errors});
 
@@ -19,19 +21,32 @@ typedef ApiRequestFn = Future<Map<String, dynamic>> Function({
   String? token,
 });
 
+typedef ApiUploadFn = Future<Map<String, dynamic>> Function({
+  required String path,
+  required String fieldName,
+  required String filename,
+  List<int>? bytes,
+  String? filePath,
+  Map<String, String>? fields,
+  String? token,
+});
+
 class ApiClient {
   ApiClient({
     String? baseUrl,
     ApiRequestFn? requestFn,
+    ApiUploadFn? uploadFn,
   })  : baseUrl = baseUrl ??
             const String.fromEnvironment(
               'API_BASE_URL',
               defaultValue: 'http://10.0.2.2:8000',
             ),
-        _requestFn = requestFn;
+        _requestFn = requestFn,
+        _uploadFn = uploadFn;
 
   String baseUrl;
   final ApiRequestFn? _requestFn;
+  final ApiUploadFn? _uploadFn;
 
   Future<Map<String, dynamic>> request({
     required String method,
@@ -75,5 +90,64 @@ class ApiClient {
     } finally {
       client.close(force: true);
     }
+  }
+
+  Future<Map<String, dynamic>> uploadMultipart({
+    required String path,
+    required String fieldName,
+    required String filename,
+    List<int>? bytes,
+    String? filePath,
+    Map<String, String>? fields,
+    String? token,
+  }) async {
+    if (_uploadFn != null) {
+      return _uploadFn(
+        path: path,
+        fieldName: fieldName,
+        filename: filename,
+        bytes: bytes,
+        filePath: filePath,
+        fields: fields,
+        token: token,
+      );
+    }
+
+    final uri = Uri.parse('$baseUrl$path');
+    final request = http.MultipartRequest('POST', uri);
+    request.headers[HttpHeaders.acceptHeader] = 'application/json';
+    if (token != null && token.isNotEmpty) {
+      request.headers[HttpHeaders.authorizationHeader] = 'Bearer $token';
+    }
+    if (fields != null) {
+      request.fields.addAll(fields);
+    }
+
+    if (filePath != null && filePath.isNotEmpty) {
+      request.files.add(
+        await http.MultipartFile.fromPath(fieldName, filePath, filename: filename),
+      );
+    } else if (bytes != null) {
+      request.files.add(
+        http.MultipartFile.fromBytes(fieldName, bytes, filename: filename),
+      );
+    } else {
+      throw ApiException(400, 'No video file selected.');
+    }
+
+    final streamed = await request.send();
+    final resp = await http.Response.fromStream(streamed);
+    final decoded = resp.body.isNotEmpty ? jsonDecode(resp.body) : <String, dynamic>{};
+    final data = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+
+    if (resp.statusCode >= 400) {
+      final msg = (data['message'] as String?) ?? 'Upload failed (${resp.statusCode})';
+      final errs = data['errors'] is Map<String, dynamic>
+          ? data['errors'] as Map<String, dynamic>
+          : null;
+      throw ApiException(resp.statusCode, msg, errors: errs);
+    }
+
+    return data;
   }
 }

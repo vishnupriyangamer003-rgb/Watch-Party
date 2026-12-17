@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Events\NotificationCreated;
 use App\Models\AppNotification;
 use App\Models\User;
+use App\Models\WatchRoom;
 
 class NotificationService
 {
@@ -50,6 +51,30 @@ class NotificationService
         ]));
 
         return $notification;
+    }
+
+    /**
+     * Notify all active room members that a stream has started.
+     */
+    public function notifyRoomStreamStarted(WatchRoom $room, int $videoId, ?int $excludeUserId = null): void
+    {
+        $members = $room->activeMembers()->with('user')->get();
+        foreach ($members as $member) {
+            $user = $member->user;
+            if (! $user || ($excludeUserId !== null && $user->id === $excludeUserId)) {
+                continue;
+            }
+            $this->send(
+                $user,
+                'stream_started',
+                'Stream started',
+                "{$room->name} is now playing — Tap to join",
+                [
+                    'room_id' => $room->id,
+                    'video_id' => $videoId,
+                ]
+            );
+        }
     }
 
     /**

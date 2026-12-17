@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\Storage\StorageFactory;
 use App\Services\Storage\StorageProviderInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Mockery;
 use Tests\TestCase;
 
@@ -110,5 +111,96 @@ class VideoUploadTest extends TestCase
             'mime_type' => 'video/mp4',
             'size_bytes' => 1500,
         ])->assertStatus(422);
+    }
+
+    public function test_direct_video_upload_plays_immediately_and_notifies_members(): void
+    {
+        $owner = User::factory()->create();
+        $member = User::factory()->create();
+        $ownerToken = $owner->createToken('t')->plainTextToken;
+        $memberToken = $member->createToken('t')->plainTextToken;
+
+        $room = $this->asToken($ownerToken)->postJson('/api/rooms', ['name' => 'Mobile Upload Room'])->json('room');
+        $roomId = $room['id'];
+        $this->asToken($memberToken)->postJson('/api/rooms/join', ['invite_code' => $room['invite_code']])->assertStatus(200);
+
+        $file = UploadedFile::fake()->create('party.mp4', 256, 'video/mp4');
+
+        // Member cannot upload
+        $this->asToken($memberToken)->post("/api/rooms/{$roomId}/videos/upload", [
+            'video' => $file,
+            'title' => 'Member Upload',
+        ])->assertStatus(403);
+
+        // Owner uploads and auto-plays
+        $resp = $this->asToken($ownerToken)->post("/api/rooms/{$roomId}/videos/upload", [
+            'video' => $file,
+            'title' => 'Mobile Party Video',
+            'auto_play' => 1,
+        ]);
+
+        $resp->assertStatus(201)
+            ->assertJsonPath('video.upload_status', 'uploaded')
+            ->assertJsonPath('video.processing_status', 'ready')
+            ->assertJsonPath('playback.is_playing', true);
+
+        $videoId = $resp->json('video.id');
+
+        $this->asToken($memberToken)->postJson("/api/rooms/{$roomId}/playback/heartbeat")
+            ->assertStatus(200)
+            ->assertJsonPath('video_id', $videoId)
+            ->assertJsonPath('is_playing', true);
+
+        $this->assertDatabaseHas('app_notifications', [
+            'user_id' => $member->id,
+            'type' => 'stream_started',
+            'title' => 'Stream started',
+        ]);
+    }
+
+    public function test_direct_video_upload_with_schedule_auto_starts_at_scheduled_time(): void
+    {
+        $owner = User::factory()->create();
+        $member = User::factory()->create();
+        $ownerToken = $owner->createToken('t')->plainTextToken;
+        $memberToken = $member->createToken('t')->plainTextToken;
+
+        $room = $this->asToken($ownerToken)->postJson('/api/rooms', ['name' => 'Scheduled Room'])->json('room');
+        $roomId = $room['id'];
+        $this->asToken($memberToken)->postJson('/api/rooms/join', ['invite_code' => $room['invite_code']])->assertStatus(200);
+
+        $file = UploadedFile::fake()->create('scheduled.mp4', 128, 'video/mp4');
+        $scheduledAt = now()->addMinutes(5)->toIso8601String();
+
+        $resp = $this->asToken($ownerToken)->post("/api/rooms/{$roomId}/videos/upload", [
+            'video' => $file,
+            'title' => 'Scheduled Movie',
+            'scheduled_start_at' => $scheduledAt,
+        ]);
+
+        $resp->assertStatus(201)
+            ->assertJsonPath('playback.is_playing', false);
+
+        $videoId = $resp->json('video.id');
+
+        // Not started yet
+        $this->assertDatabaseMissing('app_notifications', [
+            'user_id' => $member->id,
+            'type' => 'stream_started',
+        ]);
+
+        // Travel past scheduled time and trigger heartbeat
+        $this->travel(6)->minutes();
+
+        $this->asToken($memberToken)->postJson("/api/rooms/{$roomId}/playback/heartbeat")
+            ->assertStatus(200)
+            ->assertJsonPath('video_id', $videoId)
+            ->assertJsonPath('is_playing', true)
+            ->assertJsonPath('scheduled_start_at', null);
+
+        $this->assertDatabaseHas('app_notifications', [
+            'user_id' => $member->id,
+            'type' => 'stream_started',
+        ]);
     }
 }

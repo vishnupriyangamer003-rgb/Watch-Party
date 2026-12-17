@@ -21,6 +21,8 @@ class WatchRoom extends Model
         'max_members',
         'status',
         'current_video_id',
+        'scheduled_video_id',
+        'scheduled_start_at',
         'current_host_id',
     ];
 
@@ -33,6 +35,9 @@ class WatchRoom extends Model
         return [
             'is_private' => 'boolean',
             'max_members' => 'integer',
+            'current_video_id' => 'integer',
+            'scheduled_video_id' => 'integer',
+            'scheduled_start_at' => 'datetime',
         ];
     }
 

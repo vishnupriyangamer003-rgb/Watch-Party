@@ -64,6 +64,7 @@ class AppNotificationModel {
     required this.title,
     required this.isRead,
     this.body,
+    this.payload,
   });
 
   final int id;
@@ -71,6 +72,7 @@ class AppNotificationModel {
   final String title;
   final String? body;
   final bool isRead;
+  final Map<String, dynamic>? payload;
 
   factory AppNotificationModel.fromJson(Map<String, dynamic> json) {
     return AppNotificationModel(
@@ -79,6 +81,9 @@ class AppNotificationModel {
       title: (json['title'] as String?) ?? '',
       body: json['body'] as String?,
       isRead: (json['is_read'] as bool?) ?? false,
+      payload: json['payload'] is Map<String, dynamic>
+          ? json['payload'] as Map<String, dynamic>
+          : null,
     );
   }
 }

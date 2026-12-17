@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../services/api_client.dart';
@@ -13,6 +15,8 @@ class PlaybackStateModel {
     required this.version,
     this.videoId,
     this.youtubeId,
+    this.scheduledVideoId,
+    this.scheduledStartAt,
   });
 
   final int roomId;
@@ -23,8 +27,11 @@ class PlaybackStateModel {
   final double currentPositionSeconds;
   final double playbackRate;
   final int version;
+  final int? scheduledVideoId;
+  final DateTime? scheduledStartAt;
 
   factory PlaybackStateModel.fromJson(Map<String, dynamic> json) {
+    final schedRaw = json['scheduled_start_at'] as String?;
     return PlaybackStateModel(
       roomId: (json['room_id'] as num).toInt(),
       videoId: (json['video_id'] as num?)?.toInt(),
@@ -35,6 +42,8 @@ class PlaybackStateModel {
           (json['current_position_seconds'] as num?)?.toDouble() ?? 0.0,
       playbackRate: (json['playback_rate'] as num?)?.toDouble() ?? 1.0,
       version: (json['version'] as num?)?.toInt() ?? 1,
+      scheduledVideoId: (json['scheduled_video_id'] as num?)?.toInt(),
+      scheduledStartAt: schedRaw != null ? DateTime.tryParse(schedRaw) : null,
     );
   }
 }
@@ -47,6 +56,31 @@ class WatchRoomState extends ChangeNotifier {
   PlaybackStateModel? playback;
   bool isLoading = false;
   String? errorMessage;
+  Timer? _syncTimer;
+
+  void startSyncPolling(int roomId) {
+    _syncTimer?.cancel();
+    _syncTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => heartbeat(roomId),
+    );
+  }
+
+  void stopSyncPolling() {
+    _syncTimer?.cancel();
+    _syncTimer = null;
+  }
+
+  void applyPlaybackJson(Map<String, dynamic> json) {
+    playback = PlaybackStateModel.fromJson(json);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    stopSyncPolling();
+    super.dispose();
+  }
 
   Future<void> loadPlayback(int roomId) async {
     await _run(() async {
@@ -66,7 +100,8 @@ class WatchRoomState extends ChangeNotifier {
     String command, {
     double? positionSeconds,
     double? playbackRate,
-    String? youtubeId,
+    int? videoId,
+    bool? autoPlay,
   }) async {
     await _run(() async {
       final data = await auth.api.request(
@@ -77,7 +112,8 @@ class WatchRoomState extends ChangeNotifier {
           'command': command,
           if (positionSeconds != null) 'position_seconds': positionSeconds,
           if (playbackRate != null) 'playback_rate': playbackRate,
-          if (youtubeId != null) 'youtube_id': youtubeId,
+          if (videoId != null) 'video_id': videoId,
+          if (autoPlay != null) 'auto_play': autoPlay,
           if (playback != null) 'expected_version': playback!.version,
         },
       );
@@ -95,9 +131,12 @@ class WatchRoomState extends ChangeNotifier {
         token: auth.token,
       );
       if (playback != null) {
+        final schedRaw = data['scheduled_start_at'] as String?;
         playback = PlaybackStateModel(
           roomId: playback!.roomId,
-          videoId: playback!.videoId,
+          videoId: data.containsKey('video_id')
+              ? (data['video_id'] as num?)?.toInt()
+              : playback!.videoId,
           youtubeId: playback!.youtubeId,
           isPlaying: (data['is_playing'] as bool?) ?? playback!.isPlaying,
           positionSeconds: playback!.positionSeconds,
@@ -107,6 +146,8 @@ class WatchRoomState extends ChangeNotifier {
           playbackRate:
               (data['playback_rate'] as num?)?.toDouble() ?? playback!.playbackRate,
           version: (data['version'] as num?)?.toInt() ?? playback!.version,
+          scheduledVideoId: (data['scheduled_video_id'] as num?)?.toInt(),
+          scheduledStartAt: schedRaw != null ? DateTime.tryParse(schedRaw) : null,
         );
         notifyListeners();
       }
