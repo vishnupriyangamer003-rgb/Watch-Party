@@ -115,6 +115,8 @@ class VideoUploadTest extends TestCase
 
     public function test_direct_video_upload_plays_immediately_and_notifies_members(): void
     {
+        config(['watchparty.storage_backend' => 'local']);
+
         $owner = User::factory()->create();
         $member = User::factory()->create();
         $ownerToken = $owner->createToken('t')->plainTextToken;
@@ -151,7 +153,7 @@ class VideoUploadTest extends TestCase
             ->assertJsonPath('video_id', $videoId)
             ->assertJsonPath('is_playing', true);
 
-        $this->assertDatabaseHas('app_notifications', [
+        $this->assertDatabaseHas('notifications', [
             'user_id' => $member->id,
             'type' => 'stream_started',
             'title' => 'Stream started',
@@ -160,6 +162,8 @@ class VideoUploadTest extends TestCase
 
     public function test_direct_video_upload_with_schedule_auto_starts_at_scheduled_time(): void
     {
+        config(['watchparty.storage_backend' => 'local']);
+
         $owner = User::factory()->create();
         $member = User::factory()->create();
         $ownerToken = $owner->createToken('t')->plainTextToken;
@@ -184,7 +188,7 @@ class VideoUploadTest extends TestCase
         $videoId = $resp->json('video.id');
 
         // Not started yet
-        $this->assertDatabaseMissing('app_notifications', [
+        $this->assertDatabaseMissing('notifications', [
             'user_id' => $member->id,
             'type' => 'stream_started',
         ]);
@@ -198,7 +202,7 @@ class VideoUploadTest extends TestCase
             ->assertJsonPath('is_playing', true)
             ->assertJsonPath('scheduled_start_at', null);
 
-        $this->assertDatabaseHas('app_notifications', [
+        $this->assertDatabaseHas('notifications', [
             'user_id' => $member->id,
             'type' => 'stream_started',
         ]);
