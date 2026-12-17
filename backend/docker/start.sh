@@ -16,7 +16,15 @@ fi
 
 chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
+# Ensure SQLite database file exists and is writable when using sqlite
+if [ "${DB_CONNECTION:-pgsql}" = "sqlite" ]; then
+    DB_PATH="${DB_DATABASE:-/var/www/html/database/database.sqlite}"
+    mkdir -p "$(dirname "${DB_PATH}")"
+    touch "${DB_PATH}"
+    chown -R www-data:www-data "$(dirname "${DB_PATH}")"
+fi
+
 php artisan config:clear || true
-php artisan migrate --force || true
+php artisan migrate --force
 
 exec apache2-foreground
