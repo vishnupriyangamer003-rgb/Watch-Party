@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
@@ -262,9 +262,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
             final canControl = isStaff || myRole == 'host';
             final playback = _watchState.playback;
             final scheduledAt = playback?.scheduledStartAt;
-            final countdownRemaining = scheduledAt != null
-                ? scheduledAt.difference(DateTime.now())
-                : null;
+            final countdownRemaining =
+                scheduledAt?.difference(DateTime.now());
             final showCountdown =
                 countdownRemaining != null && !countdownRemaining.isNegative;
 
