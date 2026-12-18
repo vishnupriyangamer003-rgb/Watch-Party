@@ -28,6 +28,9 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Install Flutter dependencies
         run: flutter pub get
 
@@ -41,6 +44,7 @@ jobs:
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL }}
           API_SIGNING_SECRET: ${{ secrets.API_SIGNING_SECRET }}
+          GRADLE_OPTS: -Dorg.gradle.workers.max=2
         run: |
           BASE_URL="${API_BASE_URL:-http://10.0.2.2:8000}"
           flutter build apk --release \
