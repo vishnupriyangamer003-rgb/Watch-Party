@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'dot_dash_signer.dart';
+
 class ApiException implements Exception {
   ApiException(this.statusCode, this.message, {this.errors});
 
@@ -34,6 +36,7 @@ typedef ApiUploadFn = Future<Map<String, dynamic>> Function({
 class ApiClient {
   ApiClient({
     String? baseUrl,
+    String? signingSecret,
     ApiRequestFn? requestFn,
     ApiUploadFn? uploadFn,
   })  : baseUrl = baseUrl ??
@@ -41,12 +44,27 @@ class ApiClient {
               'API_BASE_URL',
               defaultValue: 'http://10.0.2.2:8000',
             ),
+        signingSecret = signingSecret ??
+            const String.fromEnvironment(
+              'API_SIGNING_SECRET',
+              defaultValue: '',
+            ),
         _requestFn = requestFn,
         _uploadFn = uploadFn;
 
   String baseUrl;
+  String signingSecret;
   final ApiRequestFn? _requestFn;
   final ApiUploadFn? _uploadFn;
+
+  Map<String, String> signedHeaders(String method, String path) {
+    if (signingSecret.isEmpty) return const {};
+    return DotDashSigner.signHeaders(
+      method: method,
+      path: path,
+      secret: signingSecret,
+    );
+  }
 
   Future<Map<String, dynamic>> request({
     required String method,
@@ -69,6 +87,7 @@ class ApiClient {
       if (token != null && token.isNotEmpty) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       }
+      signedHeaders(method, path).forEach((k, v) => req.headers.set(k, v));
       if (body != null) {
         req.write(jsonEncode(body));
       }
@@ -119,6 +138,7 @@ class ApiClient {
     if (token != null && token.isNotEmpty) {
       request.headers[HttpHeaders.authorizationHeader] = 'Bearer $token';
     }
+    request.headers.addAll(signedHeaders('POST', path));
     if (fields != null) {
       request.fields.addAll(fields);
     }

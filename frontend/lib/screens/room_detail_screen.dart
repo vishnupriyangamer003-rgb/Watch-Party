@@ -100,14 +100,14 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
     final baseUrl = widget.socialState.auth.api.baseUrl;
     final token = widget.socialState.auth.token ?? '';
-    final streamUri = Uri.parse(
-      '$baseUrl/api/rooms/${widget.roomId}/videos/$videoId/stream',
-    );
+    final streamPath = '/api/rooms/${widget.roomId}/videos/$videoId/stream';
+    final streamUri = Uri.parse('$baseUrl$streamPath');
 
     final controller = VideoPlayerController.networkUrl(
       streamUri,
       httpHeaders: {
         if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+        ...widget.socialState.auth.api.signedHeaders('GET', streamPath),
       },
     );
 
@@ -308,6 +308,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                             ),
                           ),
                         ),
+                      const ThemeToggleButton(),
                     ],
                   ),
                 ),

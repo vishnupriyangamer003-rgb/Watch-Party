@@ -28,11 +28,16 @@ class _WatchPartyAppState extends State<WatchPartyApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Watch Party',
-      debugShowCheckedModeBanner: false,
-      theme: WpTheme.dark,
-      home: ListenableBuilder(
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: wpThemeMode,
+      builder: (context, mode, _) {
+        return MaterialApp(
+          title: 'Watch Party',
+          debugShowCheckedModeBanner: false,
+          theme: WpTheme.light,
+          darkTheme: WpTheme.dark,
+          themeMode: mode,
+          home: ListenableBuilder(
         listenable: widget.authState,
         builder: (context, _) {
           if (widget.authState.isAuthenticated) {
@@ -65,6 +70,8 @@ class _WatchPartyAppState extends State<WatchPartyApp> {
           };
         },
       ),
+        );
+      },
     );
   }
 }

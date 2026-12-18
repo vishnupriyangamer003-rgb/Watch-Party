@@ -13,4 +13,6 @@ Route::get('/', function () {
 
 Route::get('/health', [HealthController::class, 'readiness'])->name('health');
 Route::get('/health/live', [HealthController::class, 'liveness'])->name('health.live');
-Route::get('/google/connect', [GoogleDriveOAuthController::class, 'connect'])->name('google.connect');
+Route::get('/google/connect', [GoogleDriveOAuthController::class, 'connect'])
+    ->middleware(app()->isLocal() ? [] : ['signed'])
+    ->name('google.connect');

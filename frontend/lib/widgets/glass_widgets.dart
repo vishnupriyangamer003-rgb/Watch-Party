@@ -6,6 +6,31 @@ import '../theme/wp_theme.dart';
 
 enum GlassTier { subtle, medium, strong }
 
+class ThemeToggleButton extends StatelessWidget {
+  const ThemeToggleButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: wpThemeMode,
+      builder: (context, mode, _) {
+        final isDark = mode == ThemeMode.dark;
+        return IconButton(
+          key: const Key('theme_toggle_btn'),
+          tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+          icon: Icon(
+            isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+            color: isDark ? WpColors.warning : WpColors.accentLight,
+          ),
+          onPressed: () {
+            wpThemeMode.value = isDark ? ThemeMode.light : ThemeMode.dark;
+          },
+        );
+      },
+    );
+  }
+}
+
 /// Deep navy canvas with 3 fixed ambient glow orbs (docs/design-system.md §1).
 class AmbientBackground extends StatelessWidget {
   const AmbientBackground({super.key, required this.child});
@@ -14,8 +39,9 @@ class AmbientBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isLight = Theme.of(context).brightness == Brightness.light;
     return Container(
-      color: WpColors.bgBase,
+      color: isLight ? WpColors.bgBaseLight : WpColors.bgBase,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -85,10 +111,17 @@ class GlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isLight = Theme.of(context).brightness == Brightness.light;
     final (Color fill, double blur) = switch (tier) {
-      GlassTier.subtle => (WpColors.glassSubtle, 8.0),
-      GlassTier.medium => (WpColors.glass, 16.0),
-      GlassTier.strong => (WpColors.glassStrong, 24.0),
+      GlassTier.subtle => (
+          isLight ? WpColors.glassSubtleLight : WpColors.glassSubtle,
+          8.0
+        ),
+      GlassTier.medium => (isLight ? WpColors.glassLight : WpColors.glass, 16.0),
+      GlassTier.strong => (
+          isLight ? WpColors.glassStrongLight : WpColors.glassStrong,
+          24.0
+        ),
     };
 
     return ClipRRect(
@@ -100,12 +133,14 @@ class GlassCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: fill,
             borderRadius: BorderRadius.circular(borderRadius),
-            border: Border.all(color: WpColors.glassBorder),
-            boxShadow: const [
+            border: Border.all(
+              color: isLight ? WpColors.glassBorderLight : WpColors.glassBorder,
+            ),
+            boxShadow: [
               BoxShadow(
-                color: Color(0x59000000),
+                color: isLight ? const Color(0x140F172A) : const Color(0x59000000),
                 blurRadius: 32,
-                offset: Offset(0, 8),
+                offset: const Offset(0, 8),
               ),
             ],
           ),

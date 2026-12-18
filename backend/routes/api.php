@@ -15,10 +15,10 @@ use App\Http\Controllers\Api\VideoCompressionController;
 use App\Http\Controllers\Api\VideoDeletionController;
 use App\Http\Controllers\Api\VideoStreamController;
 use App\Http\Controllers\Api\VideoUploadController;
+use App\Http\Middleware\EnsureActiveUser;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/google-drive/connect', [GoogleDriveOAuthController::class, 'connect']);
-Route::get('/google-drive/callback', [GoogleDriveOAuthController::class, 'callback']);
+Route::get('/google-drive/callback', [GoogleDriveOAuthController::class, 'callback'])->middleware('throttle:10,1');
 
 Route::prefix('accounts')->group(function (): void {
     Route::middleware('throttle:10,1')->group(function (): void {
@@ -29,7 +29,7 @@ Route::prefix('accounts')->group(function (): void {
         Route::post('/password/reset', [AuthController::class, 'resetPassword']);
     });
 
-    Route::middleware('auth:sanctum')->group(function (): void {
+    Route::middleware(['auth:sanctum', EnsureActiveUser::class])->group(function (): void {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', [ProfileController::class, 'me']);
         Route::patch('/me', [ProfileController::class, 'update']);
@@ -40,7 +40,7 @@ Route::prefix('accounts')->group(function (): void {
     });
 });
 
-Route::middleware('auth:sanctum')->group(function (): void {
+Route::middleware(['auth:sanctum', EnsureActiveUser::class, 'throttle:api'])->group(function (): void {
     Route::get('/users/search', [FriendController::class, 'searchUsers']);
 
     Route::prefix('friends')->group(function (): void {
@@ -58,8 +58,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
     Route::prefix('rooms')->group(function (): void {
         Route::get('/', [RoomController::class, 'index']);
-        Route::post('/', [RoomController::class, 'store']);
-        Route::post('/join', [RoomController::class, 'join']);
+        Route::post('/', [RoomController::class, 'store'])->middleware('throttle:api');
+        Route::post('/join', [RoomController::class, 'join'])->middleware('throttle:room-join');
         Route::get('/invitations/mine', [RoomInvitationController::class, 'mine']);
         Route::post('/invitations/{token}/accept', [RoomInvitationController::class, 'accept']);
         Route::post('/invitations/{token}/decline', [RoomInvitationController::class, 'decline']);
@@ -76,7 +76,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('/{room}/invitations', [RoomInvitationController::class, 'store']);
 
         Route::get('/{room}/playback', [PlaybackController::class, 'show']);
-        Route::post('/{room}/playback/command', [PlaybackController::class, 'command']);
+        Route::post('/{room}/playback/command', [PlaybackController::class, 'command'])->middleware('throttle:playback-command');
         Route::post('/{room}/playback/heartbeat', [PlaybackController::class, 'heartbeat']);
 
         Route::get('/{room}/chat', [ChatController::class, 'index']);
@@ -85,8 +85,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('/{room}/chat/{message}/reactions', [ChatController::class, 'toggleReaction']);
 
         Route::get('/{room}/videos', [VideoUploadController::class, 'index']);
-        Route::post('/{room}/videos/upload', [VideoUploadController::class, 'uploadDirect']);
-        Route::post('/{room}/videos/upload/init', [VideoUploadController::class, 'initUpload']);
+        Route::post('/{room}/videos/upload', [VideoUploadController::class, 'uploadDirect'])->middleware('throttle:video-upload');
+        Route::post('/{room}/videos/upload/init', [VideoUploadController::class, 'initUpload'])->middleware('throttle:video-upload');
         Route::post('/{room}/videos/{video}/upload/progress', [VideoUploadController::class, 'updateProgress']);
         Route::post('/{room}/videos/{video}/upload/complete', [VideoUploadController::class, 'completeUpload']);
         Route::get('/{room}/videos/{video}/compression-status', [VideoCompressionController::class, 'status']);
@@ -103,6 +103,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     });
 
     Route::prefix('admin')->middleware(EnsureAdmin::class)->group(function (): void {
+        Route::get('/google-drive/connect', [GoogleDriveOAuthController::class, 'connect']);
         Route::get('/overview', [AdminDashboardController::class, 'overview']);
         Route::get('/users', [AdminDashboardController::class, 'users']);
         Route::patch('/users/{user}/status', [AdminDashboardController::class, 'updateUserStatus']);

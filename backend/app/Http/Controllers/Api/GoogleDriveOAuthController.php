@@ -9,10 +9,12 @@ use Google\Service\Drive;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class GoogleDriveOAuthController extends Controller
 {
-    public function connect(): RedirectResponse|JsonResponse
+    public function connect(Request $request): RedirectResponse|JsonResponse
     {
         $credentialsPath = (string) config('watchparty.google_credentials_path');
         if (! is_file($credentialsPath)) {
@@ -21,9 +23,23 @@ class GoogleDriveOAuthController extends Controller
             ], 404);
         }
 
-        $client = $this->makeClient($credentialsPath);
+        $state = Str::random(40);
+        Cache::put("google_oauth_state:{$state}", [
+            'user_id' => $request->user()?->id,
+            'created_at' => time(),
+        ], 600);
 
-        return redirect()->away($client->createAuthUrl());
+        $client = $this->makeClient($credentialsPath);
+        $client->setState($state);
+        $authUrl = $client->createAuthUrl();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'auth_url' => $authUrl,
+            ]);
+        }
+
+        return redirect()->away($authUrl);
     }
 
     public function callback(Request $request): JsonResponse
@@ -32,6 +48,13 @@ class GoogleDriveOAuthController extends Controller
             return response()->json([
                 'message' => 'Google authorization denied: '.$request->string('error'),
             ], 400);
+        }
+
+        $state = (string) $request->query('state', '');
+        if ($state === '' || Cache::pull("google_oauth_state:{$state}") === null) {
+            return response()->json([
+                'message' => 'Invalid or expired OAuth state.',
+            ], 403);
         }
 
         $code = (string) $request->query('code', '');
