@@ -41,7 +41,11 @@ class DotDashSigner {
         timestampSeconds ?? (DateTime.now().millisecondsSinceEpoch ~/ 1000);
     final n = nonce ?? generateNonce();
     final pathOnly = path.split('?').first;
-    final normalizedPath = pathOnly.startsWith('/') ? pathOnly : '/$pathOnly';
+    var normalizedPath = pathOnly.startsWith('/') ? pathOnly : '/$pathOnly';
+    final apiIdx = normalizedPath.indexOf('/api/');
+    if (apiIdx > 0) {
+      normalizedPath = normalizedPath.substring(apiIdx);
+    }
     final payload = '${method.toUpperCase()}\n$normalizedPath\n$ts\n$n';
     final hmac = Hmac(sha256, utf8.encode(secret));
     final digestHex = hmac.convert(utf8.encode(payload)).toString();

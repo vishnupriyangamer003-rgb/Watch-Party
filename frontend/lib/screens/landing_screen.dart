@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../state/auth_state.dart';
+import '../state/server_config_state.dart';
 import '../theme/wp_theme.dart';
 import '../widgets/glass_widgets.dart';
+import '../widgets/server_switcher.dart';
 
 class LandingScreen extends StatefulWidget {
   const LandingScreen({
@@ -10,6 +12,7 @@ class LandingScreen extends StatefulWidget {
     required this.authState,
     required this.onLoginTap,
     required this.onRegisterTap,
+    this.serverConfig,
     this.initialServerUrl,
     this.onServerUrlChanged,
   });
@@ -17,6 +20,7 @@ class LandingScreen extends StatefulWidget {
   final AuthState authState;
   final VoidCallback onLoginTap;
   final VoidCallback onRegisterTap;
+  final ServerConfigState? serverConfig;
   final String? initialServerUrl;
   final ValueChanged<String>? onServerUrlChanged;
 
@@ -142,7 +146,10 @@ class _LandingScreenState extends State<LandingScreen> {
                             ),
                           ],
                         ),
-                        if (widget.onServerUrlChanged != null) ...[
+                        if (widget.serverConfig != null) ...[
+                          const SizedBox(height: 16),
+                          ServerSwitcher(serverConfig: widget.serverConfig!),
+                        ] else if (widget.onServerUrlChanged != null) ...[
                           const SizedBox(height: 16),
                           TextField(
                             controller: _serverController,

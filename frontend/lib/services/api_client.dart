@@ -39,11 +39,13 @@ class ApiClient {
     String? signingSecret,
     ApiRequestFn? requestFn,
     ApiUploadFn? uploadFn,
-  })  : baseUrl = baseUrl ??
-            const String.fromEnvironment(
-              'API_BASE_URL',
-              defaultValue: 'http://10.0.2.2:8000',
-            ),
+  })  : _baseUrl = _normalizeBaseUrl(
+          baseUrl ??
+              const String.fromEnvironment(
+                'API_BASE_URL',
+                defaultValue: 'http://10.0.2.2/Watch-Party/backend%20-%20live',
+              ),
+        ),
         signingSecret = signingSecret ??
             const String.fromEnvironment(
               'API_SIGNING_SECRET',
@@ -52,7 +54,14 @@ class ApiClient {
         _requestFn = requestFn,
         _uploadFn = uploadFn;
 
-  String baseUrl;
+  String _baseUrl;
+  String get baseUrl => _baseUrl;
+  set baseUrl(String value) => _baseUrl = _normalizeBaseUrl(value);
+
+  static String _normalizeBaseUrl(String raw) {
+    return raw.trim().replaceAll(RegExp(r'/+$'), '');
+  }
+
   String signingSecret;
   final ApiRequestFn? _requestFn;
   final ApiUploadFn? _uploadFn;

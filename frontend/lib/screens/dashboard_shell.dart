@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../state/admin_state.dart';
 import '../state/auth_state.dart';
 import '../state/chat_notification_state.dart';
+import '../state/server_config_state.dart';
 import '../state/social_state.dart';
 import '../theme/wp_theme.dart';
 import '../widgets/glass_widgets.dart';
+import '../widgets/server_switcher.dart';
 import 'admin_screen.dart';
 import 'friends_screen.dart';
 import 'notifications_screen.dart';
@@ -13,9 +15,14 @@ import 'profile_screen.dart';
 import 'rooms_screen.dart';
 
 class DashboardShell extends StatefulWidget {
-  const DashboardShell({super.key, required this.authState});
+  const DashboardShell({
+    super.key,
+    required this.authState,
+    this.serverConfig,
+  });
 
   final AuthState authState;
+  final ServerConfigState? serverConfig;
 
   @override
   State<DashboardShell> createState() => _DashboardShellState();
@@ -52,7 +59,10 @@ class _DashboardShellState extends State<DashboardShell> {
       1 => RoomsScreen(socialState: _socialState),
       2 => FriendsScreen(socialState: _socialState),
       3 => ProfileScreen(authState: widget.authState),
-      _ => _SettingsTab(authState: widget.authState),
+      _ => _SettingsTab(
+          authState: widget.authState,
+          serverConfig: widget.serverConfig,
+        ),
     };
 
     return Scaffold(
@@ -227,9 +237,13 @@ class _HomeTab extends StatelessWidget {
 }
 
 class _SettingsTab extends StatelessWidget {
-  const _SettingsTab({required this.authState});
+  const _SettingsTab({
+    required this.authState,
+    this.serverConfig,
+  });
 
   final AuthState authState;
+  final ServerConfigState? serverConfig;
 
   @override
   Widget build(BuildContext context) {
@@ -246,6 +260,10 @@ class _SettingsTab extends StatelessWidget {
                 'API Endpoint: ${authState.api.baseUrl}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+              if (serverConfig != null) ...[
+                const SizedBox(height: 14),
+                ServerSwitcher(serverConfig: serverConfig!),
+              ],
               const SizedBox(height: 20),
               GlassButton(
                 key: const Key('logout_button'),

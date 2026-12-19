@@ -1,19 +1,20 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteBase /
 
     # Block direct access to .env and sensitive backend files/directories
-    RewriteRule ^(\.env.*|composer\.(json|lock)|artisan|storage/|bootstrap/|vendor/|docker/|tests/) - [F,L]
+    RewriteRule ^(\.env.*|composer\.(json|lock)|artisan|storage/|bootstrap/|vendor/|tests/) - [F,L]
 
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
-    # Serve existing files in public/ if present
-    RewriteCond %{DOCUMENT_ROOT}/public/$1 -f
-    RewriteRule ^(.*)$ public/$1 [L]
+    # Serve existing files in public/ if present (e.g. favicon.ico, install_db.php)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} !^.*public/
+    RewriteRule ^(favicon\.ico|robots\.txt|install_db\.php)$ public/$1 [L]
 
-    # Send all other requests to root index.php
+    # Send all other requests to root index.php (works at / and subpath /Watch-Party/backend - live/)
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]

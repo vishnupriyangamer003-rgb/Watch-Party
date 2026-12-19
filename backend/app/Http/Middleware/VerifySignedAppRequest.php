@@ -48,6 +48,9 @@ class VerifySignedAppRequest
         }
 
         $path = '/'.ltrim($request->path(), '/');
+        if (($apiPos = strpos($path, '/api/')) !== false) {
+            $path = substr($path, $apiPos);
+        }
         $payload = strtoupper($request->method())."\n".$path."\n".$timestamp."\n".$nonce;
         $expectedHex = hash_hmac('sha256', $payload, $secret);
 

@@ -89,6 +89,16 @@ class ApiSecurityTest extends TestCase
             ->withToken($token)
             ->getJson('/api/accounts/me')
             ->assertStatus(401);
+
+        // Subpath-prefixed URI (e.g. XAMPP /Watch-Party/backend - live/api/...) normalizes to /api/...
+        $subpathRequest = \Illuminate\Http\Request::create('/Watch-Party/backend%20-%20live/api/accounts/me', 'GET');
+        $subpathHeaders = $this->signedHeaders('GET', '/api/accounts/me', $secret);
+        foreach ($subpathHeaders as $k => $v) {
+            $subpathRequest->headers->set($k, $v);
+        }
+        $middleware = new \App\Http\Middleware\VerifySignedAppRequest();
+        $res = $middleware->handle($subpathRequest, fn () => response()->json(['ok' => true]));
+        $this->assertSame(200, $res->getStatusCode());
     }
 
     public function test_deactivated_user_is_blocked_even_with_existing_token(): void

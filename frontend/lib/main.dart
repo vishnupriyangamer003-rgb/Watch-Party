@@ -5,6 +5,7 @@ import 'screens/landing_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/register_screen.dart';
 import 'state/auth_state.dart';
+import 'state/server_config_state.dart';
 import 'theme/wp_theme.dart';
 
 void main() {
@@ -25,6 +26,20 @@ class WatchPartyApp extends StatefulWidget {
 
 class _WatchPartyAppState extends State<WatchPartyApp> {
   _AuthView _view = _AuthView.landing;
+  late final ServerConfigState _serverConfig;
+
+  @override
+  void initState() {
+    super.initState();
+    _serverConfig = ServerConfigState(widget.authState.api);
+    _serverConfig.load();
+  }
+
+  @override
+  void dispose() {
+    _serverConfig.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,21 +56,18 @@ class _WatchPartyAppState extends State<WatchPartyApp> {
         listenable: widget.authState,
         builder: (context, _) {
           if (widget.authState.isAuthenticated) {
-            return DashboardShell(authState: widget.authState);
+            return DashboardShell(
+              authState: widget.authState,
+              serverConfig: _serverConfig,
+            );
           }
 
           return switch (_view) {
             _AuthView.landing => LandingScreen(
                 authState: widget.authState,
+                serverConfig: _serverConfig,
                 onLoginTap: () => setState(() => _view = _AuthView.login),
                 onRegisterTap: () => setState(() => _view = _AuthView.register),
-                initialServerUrl: widget.authState.api.baseUrl,
-                onServerUrlChanged: (url) {
-                  final trimmed = url.trim();
-                  if (trimmed.isNotEmpty) {
-                    widget.authState.api.baseUrl = trimmed;
-                  }
-                },
               ),
             _AuthView.login => LoginScreen(
                 authState: widget.authState,
