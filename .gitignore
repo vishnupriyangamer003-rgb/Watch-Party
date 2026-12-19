@@ -43,6 +43,8 @@ frontend/android/local.properties
 *.apk
 *.aab
 backend_infinityfree.zip
+backend_live.zip
+backend - live/
 # Signing material must NEVER be committed (Phase 11 release signing)
 *.jks
 *.keystore

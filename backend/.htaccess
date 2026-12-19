@@ -5,7 +5,16 @@
     # Block direct access to .env and sensitive backend files/directories
     RewriteRule ^(\.env.*|composer\.(json|lock)|artisan|storage/|bootstrap/|vendor/|docker/|tests/) - [F,L]
 
-    # Route requests into public/ without internal redirect loops
-    RewriteCond %{REQUEST_URI} !^/public/
+    # Handle Authorization Header
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Serve existing files in public/ if present
+    RewriteCond %{DOCUMENT_ROOT}/public/$1 -f
     RewriteRule ^(.*)$ public/$1 [L]
+
+    # Send all other requests to root index.php
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
 </IfModule>
