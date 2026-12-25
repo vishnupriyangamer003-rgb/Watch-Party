@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Services\FirebaseMessagingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -107,10 +108,12 @@ class ProfileController extends Controller
         ]);
     }
 
-    public function registerFcmToken(Request $request): JsonResponse
+    public function registerFcmToken(Request $request, FirebaseMessagingService $fcm): JsonResponse
     {
         $validated = $request->validate([
             'token' => ['required', 'string', 'min:10', 'max:512'],
+            'platform' => ['nullable', 'string', 'in:android,ios,web,windows'],
+            'device_name' => ['nullable', 'string', 'max:120'],
         ]);
 
         if (! config('watchparty.fcm_enabled', false)) {
@@ -121,6 +124,13 @@ class ProfileController extends Controller
         }
 
         $user = $request->user();
+        $fcm->registerToken(
+            $user,
+            $validated['token'],
+            $validated['platform'] ?? 'android',
+            $validated['device_name'] ?? null
+        );
+
         $profile = $user->profile()->firstOrCreate(['user_id' => $user->id]);
         $tokens = $profile->fcm_tokens ?? [];
         if (! in_array($validated['token'], $tokens, true)) {

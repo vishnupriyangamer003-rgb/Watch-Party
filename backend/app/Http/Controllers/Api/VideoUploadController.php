@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\RoomMember;
+use App\Models\ScheduledStream;
 use App\Models\StorageFile;
 use App\Models\User;
 use App\Models\Video;
@@ -170,6 +171,14 @@ class VideoUploadController extends Controller
                 'scheduled_video_id' => $video->id,
                 'scheduled_start_at' => $scheduledAt,
             ]);
+            ScheduledStream::create([
+                'room_id' => $room->id,
+                'video_id' => $video->id,
+                'created_by' => $user->id,
+                'scheduled_start_at' => $scheduledAt,
+                'timezone' => 'UTC',
+                'status' => 'scheduled',
+            ]);
             $playbackState = $this->playback->getState($room->fresh());
         } else {
             $result = $this->playback->applyCommand($room, $user, 'change_video', [
@@ -320,6 +329,8 @@ class VideoUploadController extends Controller
         $validated = $request->validate([
             'provider_file_id' => ['required', 'string', 'max:128'],
             'storage_path' => ['required', 'string', 'max:500'],
+            'auto_play' => ['nullable', 'boolean'],
+            'scheduled_start_at' => ['nullable', 'date'],
         ]);
 
         try {
@@ -360,15 +371,44 @@ class VideoUploadController extends Controller
                 'status' => 'completed',
             ]);
 
+            $isDirectReady = in_array($provider->providerName(), ['r2', 'local'], true);
             $video->update([
                 'original_file_id' => $storageFile->id,
                 'upload_status' => 'uploaded',
-                'processing_status' => 'queued',
+                'processing_status' => $isDirectReady ? 'ready' : 'queued',
             ]);
         });
 
+        $playbackState = null;
+        if (! empty($validated['scheduled_start_at'])) {
+            $scheduledAt = Carbon::parse($validated['scheduled_start_at']);
+            if ($scheduledAt->isFuture()) {
+                $room->update([
+                    'scheduled_video_id' => $video->id,
+                    'scheduled_start_at' => $scheduledAt,
+                ]);
+                ScheduledStream::create([
+                    'room_id' => $room->id,
+                    'video_id' => $video->id,
+                    'created_by' => $request->user()->id,
+                    'scheduled_start_at' => $scheduledAt,
+                    'timezone' => 'UTC',
+                    'status' => 'scheduled',
+                ]);
+                $playbackState = $this->playback->getState($room->fresh());
+            }
+        } elseif (! empty($validated['auto_play'])) {
+            $result = $this->playback->applyCommand($room, $request->user(), 'change_video', [
+                'video_id' => $video->id,
+                'auto_play' => true,
+            ]);
+            $playbackState = $result['state'];
+            $this->notifications->notifyRoomStreamStarted($room, $video->id, $request->user()->id);
+        }
+
         return response()->json([
             'video' => $this->formatVideo($video->fresh()),
+            ...($playbackState !== null ? ['playback' => $playbackState] : []),
         ]);
     }
 
