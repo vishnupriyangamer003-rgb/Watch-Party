@@ -44,6 +44,20 @@ class UserModel {
   }
 }
 
+enum QuickEnterStatus { authenticated, pinMismatch, error }
+
+class QuickEnterResult {
+  const QuickEnterResult({
+    required this.status,
+    this.message,
+    this.suggestedUsername,
+  });
+
+  final QuickEnterStatus status;
+  final String? message;
+  final String? suggestedUsername;
+}
+
 class AuthState extends ChangeNotifier {
   AuthState({ApiClient? apiClient}) : api = apiClient ?? ApiClient();
 
@@ -56,16 +70,42 @@ class AuthState extends ChangeNotifier {
 
   bool get isAuthenticated => token != null && user != null;
 
-  Future<bool> quickEnter({required String name}) async {
-    return _run(() async {
+  Future<QuickEnterResult> quickEnter({
+    required String username,
+    required String pin,
+  }) async {
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
       final data = await api.request(
         method: 'POST',
         path: '/api/accounts/quick-enter',
-        body: {'name': name.trim()},
+        body: {
+          'username': username.trim(),
+          'pin': pin.trim(),
+        },
       );
       token = data['token'] as String;
       user = UserModel.fromJson(data['user'] as Map<String, dynamic>);
-    });
+      return const QuickEnterResult(status: QuickEnterStatus.authenticated);
+    } on ApiException catch (e) {
+      if (e.statusCode == 409 || e.data?['code'] == 'pin_mismatch') {
+        return QuickEnterResult(
+          status: QuickEnterStatus.pinMismatch,
+          message: e.message,
+          suggestedUsername: e.data?['suggested_username'] as String?,
+        );
+      }
+      errorMessage = e.message;
+      return QuickEnterResult(status: QuickEnterStatus.error, message: e.message);
+    } catch (e) {
+      errorMessage = 'Network error: $e';
+      return QuickEnterResult(status: QuickEnterStatus.error, message: errorMessage);
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
   }
 
   Future<bool> login({required String email, required String password}) async {

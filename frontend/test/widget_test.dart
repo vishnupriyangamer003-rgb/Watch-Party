@@ -6,6 +6,16 @@ import 'package:watch_party/state/auth_state.dart';
 
 void main() {
   AuthState buildMockAuthState() {
+    final users = <String, Map<String, dynamic>>{
+      'alex': {
+        'id': 1,
+        'username': 'alex',
+        'pin': '1234',
+        'display_name': 'Alex',
+      },
+    };
+    var nextId = 2;
+
     final client = ApiClient(
       baseUrl: 'http://localhost:8000',
       requestFn: ({
@@ -15,55 +25,58 @@ void main() {
         String? token,
       }) async {
         if (method == 'POST' && path == '/api/accounts/quick-enter') {
-          return {
-            'token': 'mock-quick-token',
-            'user': {
-              'id': 3,
-              'username': 'quick_alex',
-              'email': 'quick_alex@guest.watchparty.local',
-              'role': 'member',
-              'is_online': true,
-              'profile': {
-                'display_name': body?['name'],
-                'bio': null,
-                'has_avatar': false,
-              },
-            },
-          };
-        }
+          final username = (body?['username'] as String? ?? '').trim();
+          final pin = (body?['pin'] as String? ?? '').trim();
+          final key = username.toLowerCase();
 
-        if (method == 'POST' && path == '/api/accounts/login') {
-          if (body?['password'] != 'SecretPass123!') {
-            throw ApiException(401, 'Invalid credentials.');
+          final existing = users[key];
+          if (existing != null) {
+            if (existing['pin'] != pin) {
+              throw ApiException(
+                409,
+                'This username already exists, but the PIN is wrong.',
+                data: {
+                  'code': 'pin_mismatch',
+                  'suggested_username': '${username}_2',
+                },
+              );
+            }
+            return {
+              'token': 'mock-token-${existing['id']}',
+              'is_new': false,
+              'user': {
+                'id': existing['id'],
+                'username': existing['username'],
+                'email': '$key@pin.watchparty.local',
+                'role': 'member',
+                'is_online': true,
+                'profile': {
+                  'display_name': existing['display_name'],
+                  'bio': null,
+                  'has_avatar': false,
+                },
+              },
+            };
           }
-          return {
-            'token': 'mock-token-123',
-            'user': {
-              'id': 1,
-              'username': 'alex_watch',
-              'email': body?['email'],
-              'role': 'member',
-              'is_online': true,
-              'profile': {
-                'display_name': 'Alex',
-                'bio': 'Movie fan',
-                'has_avatar': false,
-              },
-            },
-          };
-        }
 
-        if (method == 'POST' && path == '/api/accounts/register') {
+          final created = {
+            'id': nextId++,
+            'username': username,
+            'pin': pin,
+            'display_name': username,
+          };
+          users[key] = created;
           return {
-            'token': 'mock-reg-token',
+            'token': 'mock-token-${created['id']}',
+            'is_new': true,
             'user': {
-              'id': 2,
-              'username': body?['username'],
-              'email': body?['email'],
+              'id': created['id'],
+              'username': username,
+              'email': '$key@pin.watchparty.local',
               'role': 'member',
               'is_online': true,
               'profile': {
-                'display_name': body?['display_name'] ?? body?['username'],
+                'display_name': username,
                 'bio': null,
                 'has_avatar': false,
               },
@@ -75,8 +88,8 @@ void main() {
           return {
             'user': {
               'id': 1,
-              'username': 'alex_watch',
-              'email': 'alex@example.com',
+              'username': 'alex',
+              'email': 'alex@pin.watchparty.local',
               'role': 'member',
               'is_online': true,
               'profile': {
@@ -95,77 +108,81 @@ void main() {
     return AuthState(apiClient: client);
   }
 
-  testWidgets('landing -> login -> profile update -> logout flow', (WidgetTester tester) async {
+  testWidgets('new username + 4-digit PIN creates account, updates profile, and logs out',
+      (WidgetTester tester) async {
     final authState = buildMockAuthState();
     await tester.pumpWidget(WatchPartyApp(authState: authState));
 
-    // Landing screen
+    // Only Username + 4-Digit PIN entry (no Sign In / Create Account buttons)
     expect(find.text('Watch Party'), findsOneWidget);
-    expect(find.text('Sign In'), findsOneWidget);
-    expect(find.text('Create Account'), findsOneWidget);
+    expect(find.text('Sign In'), findsNothing);
+    expect(find.text('Create Account'), findsNothing);
 
-    // Go to Login
-    await tester.tap(find.text('Sign In'));
+    await tester.enterText(find.byKey(const Key('quick_name_input')), 'new_viewer');
+    await tester.enterText(find.byKey(const Key('quick_pin_input')), '5678');
+    await tester.tap(find.byKey(const Key('quick_enter_btn')));
     await tester.pumpAndSettle();
 
-    // Invalid password shows error
-    await tester.enterText(find.byKey(const Key('login_email')), 'alex@example.com');
-    await tester.enterText(find.byKey(const Key('login_password')), 'wrong');
-    await tester.tap(find.byKey(const Key('login_submit')));
-    await tester.pumpAndSettle();
-    expect(find.text('Invalid credentials.'), findsOneWidget);
+    expect(find.text('Welcome, new_viewer'), findsOneWidget);
 
-    // Valid password logs in -> DashboardShell
-    await tester.enterText(find.byKey(const Key('login_password')), 'SecretPass123!');
-    await tester.tap(find.byKey(const Key('login_submit')));
-    await tester.pumpAndSettle();
-    expect(find.text('Welcome, Alex'), findsOneWidget);
-
-    // Switch to Profile tab and update display name
+    // Update profile
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('profile_display_name')), 'Alex Updated');
+    await tester.enterText(find.byKey(const Key('profile_display_name')), 'New Viewer');
     await tester.ensureVisible(find.byKey(const Key('profile_save')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('profile_save')));
     await tester.pumpAndSettle();
     expect(find.text('Profile updated.'), findsOneWidget);
-    expect(find.text('Alex Updated'), findsWidgets);
 
-    // Switch to Settings tab and sign out
+    // Logout returns to PIN landing screen
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('logout_button')));
     await tester.pumpAndSettle();
-    expect(find.text('Welcome Back'), findsOneWidget);
+    expect(find.byKey(const Key('quick_pin_input')), findsOneWidget);
   });
 
-  testWidgets('register flow creates account and opens dashboard', (WidgetTester tester) async {
+  testWidgets('existing username + matching PIN opens account directly',
+      (WidgetTester tester) async {
     final authState = buildMockAuthState();
     await tester.pumpWidget(WatchPartyApp(authState: authState));
 
-    await tester.tap(find.text('Create Account'));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byKey(const Key('register_username')), 'new_viewer');
-    await tester.enterText(find.byKey(const Key('register_email')), 'new@example.com');
-    await tester.enterText(find.byKey(const Key('register_display_name')), 'New Viewer');
-    await tester.enterText(find.byKey(const Key('register_password')), 'StrongPass123!');
-    await tester.enterText(find.byKey(const Key('register_confirm')), 'StrongPass123!');
-    await tester.tap(find.byKey(const Key('register_submit')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Welcome, New Viewer'), findsOneWidget);
-  });
-
-  testWidgets('quick enter by name opens dashboard directly', (WidgetTester tester) async {
-    final authState = buildMockAuthState();
-    await tester.pumpWidget(WatchPartyApp(authState: authState));
-
-    await tester.enterText(find.byKey(const Key('quick_name_input')), 'Quick Alex');
+    await tester.enterText(find.byKey(const Key('quick_name_input')), 'Alex');
+    await tester.enterText(find.byKey(const Key('quick_pin_input')), '1234');
     await tester.tap(find.byKey(const Key('quick_enter_btn')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome, Quick Alex'), findsOneWidget);
+    expect(find.text('Welcome, Alex'), findsOneWidget);
+  });
+
+  testWidgets('existing username + wrong PIN prompts Existing vs New User confirmation',
+      (WidgetTester tester) async {
+    final authState = buildMockAuthState();
+    await tester.pumpWidget(WatchPartyApp(authState: authState));
+
+    await tester.enterText(find.byKey(const Key('quick_name_input')), 'alex');
+    await tester.enterText(find.byKey(const Key('quick_pin_input')), '9999');
+    await tester.tap(find.byKey(const Key('quick_enter_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('pin_mismatch_dialog')), findsOneWidget);
+
+    // Choose Existing User -> clears PIN and shows wrong PIN message
+    await tester.tap(find.byKey(const Key('mismatch_existing_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('PIN is wrong. Please enter your 4-digit PIN.'), findsOneWidget);
+
+    // Retry with wrong PIN again, then choose New User -> pre-fills suggested username
+    await tester.enterText(find.byKey(const Key('quick_pin_input')), '9999');
+    await tester.tap(find.byKey(const Key('quick_enter_btn')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('mismatch_new_user_btn')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('quick_enter_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome, alex_2'), findsOneWidget);
   });
 }

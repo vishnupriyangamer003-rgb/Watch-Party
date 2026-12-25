@@ -6,11 +6,12 @@ import 'package:http/http.dart' as http;
 import 'dot_dash_signer.dart';
 
 class ApiException implements Exception {
-  ApiException(this.statusCode, this.message, {this.errors});
+  ApiException(this.statusCode, this.message, {this.errors, this.data});
 
   final int statusCode;
   final String message;
   final Map<String, dynamic>? errors;
+  final Map<String, dynamic>? data;
 
   @override
   String toString() => 'ApiException($statusCode): $message';
@@ -111,7 +112,7 @@ class ApiClient {
         final errs = data['errors'] is Map<String, dynamic>
             ? data['errors'] as Map<String, dynamic>
             : null;
-        throw ApiException(resp.statusCode, msg, errors: errs);
+        throw ApiException(resp.statusCode, msg, errors: errs, data: data);
       }
 
       return data;
@@ -174,7 +175,7 @@ class ApiClient {
       final errs = data['errors'] is Map<String, dynamic>
           ? data['errors'] as Map<String, dynamic>
           : null;
-      throw ApiException(resp.statusCode, msg, errors: errs);
+      throw ApiException(resp.statusCode, msg, errors: errs, data: data);
     }
 
     return data;
