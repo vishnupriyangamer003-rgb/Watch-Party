@@ -25,6 +25,15 @@ class StorageFactory
             return $r2;
         }
 
+        if ($name === 'b2') {
+            $b2 = new BackblazeB2Storage();
+            if (! $b2->isConfigured()) {
+                throw new StorageException("Storage provider 'b2' is not configured.");
+            }
+
+            return $b2;
+        }
+
         $setting = StorageProviderSetting::where('provider', $name)->first();
 
         if (! $setting || ! $setting->is_enabled) {
@@ -44,6 +53,10 @@ class StorageFactory
             return $this->provider('r2');
         }
 
+        if (config('watchparty.storage_backend') === 'b2' || config('filesystems.default') === 'b2') {
+            return $this->provider('b2');
+        }
+
         $setting = StorageProviderSetting::where('is_enabled', true)
             ->orderByDesc('is_primary')
             ->first();
@@ -60,6 +73,7 @@ class StorageFactory
         $credentials = $setting->getDecryptedCredentials();
 
         return match ($setting->provider) {
+            'b2' => new BackblazeB2Storage($credentials),
             'r2' => new CloudflareR2Storage($credentials),
             'local' => new LocalStorage((string) config('watchparty.storage_local_root')),
             'terabox' => new TeraBoxStorage($credentials),

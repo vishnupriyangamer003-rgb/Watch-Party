@@ -7,6 +7,7 @@ use App\Models\RoomMember;
 use App\Models\User;
 use App\Models\Video;
 use App\Models\WatchRoom;
+use App\Services\Storage\BackblazeB2Storage;
 use App\Services\Storage\CloudflareR2Storage;
 use App\Services\Storage\StorageException;
 use App\Services\Storage\StorageFactory;
@@ -79,11 +80,11 @@ class VideoStreamController extends Controller
 
         try {
             $provider = $this->storageFactory->provider($storageFile->provider);
-            if ($provider instanceof CloudflareR2Storage) {
+            if ($provider instanceof CloudflareR2Storage || $provider instanceof BackblazeB2Storage) {
                 $ttl = (int) config('watchparty.signed_url_ttl_seconds', 1800);
 
                 return response()->json([
-                    'provider' => 'r2',
+                    'provider' => $provider->providerName(),
                     'signed_url' => $provider->createPresignedDownloadUrl($storageFile->provider_file_id, $ttl),
                     'expires_in_seconds' => $ttl,
                 ]);
