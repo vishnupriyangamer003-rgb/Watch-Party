@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -34,12 +35,21 @@ typedef ApiUploadFn = Future<Map<String, dynamic>> Function({
   String? token,
 });
 
+typedef ApiPresignedUploadFn = Future<void> Function({
+  required String uploadUrl,
+  required String contentType,
+  List<int>? bytes,
+  String? filePath,
+  void Function(int sentBytes, int totalBytes)? onProgress,
+});
+
 class ApiClient {
   ApiClient({
     String? baseUrl,
     String? signingSecret,
     ApiRequestFn? requestFn,
     ApiUploadFn? uploadFn,
+    ApiPresignedUploadFn? presignedUploadFn,
   })  : _baseUrl = _normalizeBaseUrl(
           baseUrl ??
               const String.fromEnvironment(
@@ -53,7 +63,8 @@ class ApiClient {
               defaultValue: '',
             ),
         _requestFn = requestFn,
-        _uploadFn = uploadFn;
+        _uploadFn = uploadFn,
+        _presignedUploadFn = presignedUploadFn;
 
   String _baseUrl;
   String get baseUrl => _baseUrl;
@@ -66,6 +77,7 @@ class ApiClient {
   String signingSecret;
   final ApiRequestFn? _requestFn;
   final ApiUploadFn? _uploadFn;
+  final ApiPresignedUploadFn? _presignedUploadFn;
 
   Map<String, String> signedHeaders(String method, String path) {
     if (signingSecret.isEmpty) return const {};
@@ -186,10 +198,31 @@ class ApiClient {
     required String contentType,
     List<int>? bytes,
     String? filePath,
-    void Function(double progress)? onProgress,
+    void Function(int sentBytes, int totalBytes)? onProgress,
+    void Function(void Function() cancel)? onCancelRegister,
   }) async {
+    if (_presignedUploadFn != null) {
+      await _presignedUploadFn(
+        uploadUrl: uploadUrl,
+        contentType: contentType,
+        bytes: bytes,
+        filePath: filePath,
+        onProgress: onProgress,
+      );
+      return;
+    }
+
     final uri = Uri.parse(uploadUrl);
-    final client = HttpClient();
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 30)
+      ..idleTimeout = const Duration(minutes: 10);
+
+    var cancelled = false;
+    onCancelRegister?.call(() {
+      cancelled = true;
+      client.close(force: true);
+    });
+
     try {
       final req = await client.putUrl(uri);
       req.headers.set(HttpHeaders.contentTypeHeader, contentType);
@@ -198,18 +231,27 @@ class ApiClient {
         final file = File(filePath);
         final total = await file.length();
         req.contentLength = total;
+        onProgress?.call(0, total);
         var sent = 0;
-        await for (final chunk in file.openRead()) {
-          req.add(chunk);
-          sent += chunk.length;
-          if (onProgress != null && total > 0) {
-            onProgress((sent / total).clamp(0.0, 1.0));
-          }
-        }
+        final trackedStream = file.openRead().transform<List<int>>(
+          StreamTransformer.fromHandlers(
+            handleData: (chunk, sink) {
+              if (cancelled) {
+                sink.addError(ApiException(499, 'Upload cancelled.'));
+                return;
+              }
+              sink.add(chunk);
+              sent += chunk.length;
+              onProgress?.call(sent, total);
+            },
+          ),
+        );
+        await req.addStream(trackedStream);
       } else if (bytes != null) {
         req.contentLength = bytes.length;
+        onProgress?.call(0, bytes.length);
         req.add(bytes);
-        onProgress?.call(1.0);
+        onProgress?.call(bytes.length, bytes.length);
       } else {
         throw ApiException(400, 'No video file selected.');
       }
@@ -217,7 +259,7 @@ class ApiClient {
       final resp = await req.close();
       await resp.drain<void>();
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        throw ApiException(resp.statusCode, 'Direct R2 upload failed (${resp.statusCode})');
+        throw ApiException(resp.statusCode, 'Direct cloud upload failed (${resp.statusCode})');
       }
     } finally {
       client.close(force: true);

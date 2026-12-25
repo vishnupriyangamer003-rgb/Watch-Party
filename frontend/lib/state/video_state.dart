@@ -43,8 +43,17 @@ class VideoState extends ChangeNotifier {
   bool isLoading = false;
   bool isUploading = false;
   double uploadProgress = 0.0;
+  int uploadedBytes = 0;
+  int totalBytes = 0;
   String? errorMessage;
   String? statusNotice;
+  void Function()? _cancelActiveUpload;
+  bool _uploadCancelled = false;
+
+  void cancelUpload() {
+    _uploadCancelled = true;
+    _cancelActiveUpload?.call();
+  }
 
   Future<void> loadVideos(int roomId) async {
     await _run(() async {
@@ -70,6 +79,10 @@ class VideoState extends ChangeNotifier {
   }) async {
     isUploading = true;
     uploadProgress = 0.0;
+    uploadedBytes = 0;
+    totalBytes = 0;
+    _uploadCancelled = false;
+    _cancelActiveUpload = null;
     errorMessage = null;
     statusNotice = null;
     notifyListeners();
@@ -90,57 +103,74 @@ class VideoState extends ChangeNotifier {
           ((filePath != null && filePath.isNotEmpty)
               ? await File(filePath).length()
               : 0);
+      totalBytes = sizeBytes;
+      notifyListeners();
 
-      // Try R2 direct presigned upload first when size is known.
+      // Use direct presigned cloud upload (Backblaze B2 / Cloudflare R2) when size is known.
       if (sizeBytes > 0) {
-        try {
-          final initResp = await auth.api.request(
-            method: 'POST',
-            path: '/api/rooms/$roomId/videos/upload/init',
-            token: auth.token,
-            body: {
-              'title': effectiveTitle,
-              'filename': filename,
-              'mime_type': mimeType,
-              'size_bytes': sizeBytes,
+        final initResp = await auth.api.request(
+          method: 'POST',
+          path: '/api/rooms/$roomId/videos/upload/init',
+          token: auth.token,
+          body: {
+            'title': effectiveTitle,
+            'filename': filename,
+            'mime_type': mimeType,
+            'size_bytes': sizeBytes,
+          },
+        );
+        final uploadInfo = initResp['upload'] as Map<String, dynamic>?;
+        final videoInfo = initResp['video'] as Map<String, dynamic>?;
+        final uploadUrl = uploadInfo?['upload_url'] as String?;
+
+        if (uploadUrl != null &&
+            uploadUrl.isNotEmpty &&
+            videoInfo?['id'] != null) {
+          final storagePath = uploadInfo!['storage_path'] as String;
+          await auth.api.uploadToPresignedUrl(
+            uploadUrl: uploadUrl,
+            contentType: mimeType,
+            bytes: bytes,
+            filePath: filePath,
+            onCancelRegister: (cancel) => _cancelActiveUpload = cancel,
+            onProgress: (sent, total) {
+              uploadedBytes = sent;
+              totalBytes = total > 0 ? total : sizeBytes;
+              uploadProgress = totalBytes > 0 ? (sent / totalBytes).clamp(0.0, 1.0) : 0.0;
+              notifyListeners();
             },
           );
-          final uploadInfo = initResp['upload'] as Map<String, dynamic>?;
-          final videoInfo = initResp['video'] as Map<String, dynamic>?;
-          if (uploadInfo?['provider'] == 'r2' &&
-              uploadInfo?['upload_url'] is String &&
-              videoInfo?['id'] != null) {
-            final storagePath = uploadInfo!['storage_path'] as String;
-            await auth.api.uploadToPresignedUrl(
-              uploadUrl: uploadInfo['upload_url'] as String,
-              contentType: mimeType,
-              bytes: bytes,
-              filePath: filePath,
-              onProgress: (p) {
-                uploadProgress = p;
-                notifyListeners();
-              },
-            );
-            final completeResp = await auth.api.request(
-              method: 'POST',
-              path: '/api/rooms/$roomId/videos/${videoInfo!['id']}/upload/complete',
-              token: auth.token,
-              body: {
-                'provider_file_id': storagePath,
-                'storage_path': storagePath,
-                'auto_play': autoPlay,
-                if (scheduledStartAt != null)
-                  'scheduled_start_at': scheduledStartAt.toUtc().toIso8601String(),
-              },
-            );
-            statusNotice = scheduledStartAt != null
-                ? 'Video uploaded to R2 & scheduled!'
-                : 'Video uploaded to R2 & streaming!';
-            await loadVideos(roomId);
-            return completeResp;
+          if (_uploadCancelled) {
+            errorMessage = 'Upload cancelled.';
+            return null;
           }
-        } catch (_) {
-          // Fall back to direct backend multipart upload for Local/Drive.
+          final completeResp = await auth.api.request(
+            method: 'POST',
+            path: '/api/rooms/$roomId/videos/${videoInfo!['id']}/upload/complete',
+            token: auth.token,
+            body: {
+              'provider_file_id': storagePath,
+              'storage_path': storagePath,
+              'auto_play': autoPlay,
+              if (scheduledStartAt != null)
+                'scheduled_start_at': scheduledStartAt.toUtc().toIso8601String(),
+            },
+          );
+          uploadProgress = 1.0;
+          statusNotice = scheduledStartAt != null
+              ? 'Video uploaded & scheduled!'
+              : 'Video uploaded & streaming to room!';
+          await loadVideos(roomId);
+          return completeResp;
+        }
+
+        // Guard against Render free-tier timeouts on large files without presigned cloud upload.
+        const maxProxyBytes = 50 * 1024 * 1024;
+        if (sizeBytes > maxProxyBytes) {
+          throw ApiException(
+            413,
+            'Direct cloud upload URL is unavailable for files over 50 MB.',
+          );
         }
       }
 
@@ -158,20 +188,24 @@ class VideoState extends ChangeNotifier {
             'scheduled_start_at': scheduledStartAt.toUtc().toIso8601String(),
         },
       );
+      uploadProgress = 1.0;
       statusNotice = scheduledStartAt != null
           ? 'Video uploaded & scheduled!'
           : 'Video uploaded & streaming to room!';
       await loadVideos(roomId);
       return result;
     } on ApiException catch (e) {
-      errorMessage = e.message;
+      errorMessage = _uploadCancelled ? 'Upload cancelled.' : e.message;
       return null;
     } catch (e) {
-      errorMessage = 'Upload error: $e';
+      errorMessage = _uploadCancelled ? 'Upload cancelled.' : 'Upload error: $e';
       return null;
     } finally {
       isUploading = false;
+      _cancelActiveUpload = null;
       uploadProgress = 0.0;
+      uploadedBytes = 0;
+      totalBytes = 0;
       notifyListeners();
     }
   }

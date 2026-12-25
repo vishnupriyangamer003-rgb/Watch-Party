@@ -4,6 +4,7 @@ import 'package:watch_party/screens/room_detail_screen.dart';
 import 'package:watch_party/services/api_client.dart';
 import 'package:watch_party/state/auth_state.dart';
 import 'package:watch_party/state/social_state.dart';
+import 'package:watch_party/state/video_state.dart';
 import 'package:watch_party/theme/wp_theme.dart';
 
 void main() {
@@ -203,5 +204,104 @@ void main() {
     expect(find.byKey(const Key('pick_upload_video_btn')), findsNothing);
     expect(find.byKey(const Key('playback_toggle_btn')), findsNothing);
     expect(find.byKey(const Key('playback_seek_fwd_30s_btn')), findsNothing);
+  });
+
+  test('VideoState uploads directly to Backblaze B2 presigned URL with 0-100% progress',
+      () async {
+    var completedCalled = false;
+    final progressSteps = <double>[];
+
+    final client = ApiClient(
+      baseUrl: 'http://localhost:8000',
+      requestFn: ({
+        required String method,
+        required String path,
+        Map<String, dynamic>? body,
+        String? token,
+      }) async {
+        if (method == 'POST' && path == '/api/accounts/login') {
+          return {
+            'token': 'tok-1',
+            'user': {
+              'id': 1,
+              'username': 'host_u',
+              'email': 'host@example.com',
+              'role': 'member',
+              'is_online': true,
+              'profile': {'display_name': 'Host'},
+            },
+          };
+        }
+        if (method == 'POST' && path == '/api/rooms/7/videos/upload/init') {
+          return {
+            'video': {'id': 99, 'title': 'Big Movie'},
+            'upload': {
+              'id': 5,
+              'provider': 'b2',
+              'storage_path': 'WatchParty/originals/big.mp4',
+              'upload_url': 'https://s3.eu-central-003.backblazeb2.com/signed-put',
+            },
+          };
+        }
+        if (method == 'POST' && path == '/api/rooms/7/videos/99/upload/complete') {
+          completedCalled = true;
+          return {
+            'video': {
+              'id': 99,
+              'title': 'Big Movie',
+              'upload_status': 'uploaded',
+              'processing_status': 'ready',
+            },
+          };
+        }
+        if (method == 'GET' && path == '/api/rooms/7/videos') {
+          return {
+            'videos': [
+              {
+                'id': 99,
+                'title': 'Big Movie',
+                'upload_status': 'uploaded',
+                'processing_status': 'ready',
+              },
+            ],
+          };
+        }
+        return {};
+      },
+      presignedUploadFn: ({
+        required String uploadUrl,
+        required String contentType,
+        List<int>? bytes,
+        String? filePath,
+        void Function(int sentBytes, int totalBytes)? onProgress,
+      }) async {
+        expect(uploadUrl, contains('backblazeb2.com'));
+        onProgress?.call(0, 1000);
+        onProgress?.call(500, 1000);
+        onProgress?.call(1000, 1000);
+      },
+    );
+
+    final authState = AuthState(apiClient: client);
+    await authState.login(email: 'host@example.com', password: 'Secret');
+    final videoState = VideoState(authState);
+    videoState.addListener(() {
+      if (videoState.isUploading) {
+        progressSteps.add(videoState.uploadProgress);
+      }
+    });
+
+    final res = await videoState.uploadVideoFile(
+      roomId: 7,
+      filename: 'big_movie.mp4',
+      bytes: List<int>.filled(1000, 1),
+      title: 'Big Movie',
+    );
+
+    expect(completedCalled, isTrue);
+    expect(res?['video']?['id'], 99);
+    expect(progressSteps, containsAllInOrder([0.0, 0.5, 1.0]));
+    expect(videoState.videos.length, 1);
+    expect(videoState.statusNotice, contains('streaming'));
   });
 }

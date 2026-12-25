@@ -790,17 +790,34 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                             ),
                             if (_videoState.isUploading) ...[
                               const SizedBox(height: 10),
-                              LinearProgressIndicator(
-                                value: _videoState.uploadProgress > 0
-                                    ? _videoState.uploadProgress
-                                    : null,
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: LinearProgressIndicator(
+                                  key: const Key('upload_progress_bar'),
+                                  minHeight: 8,
+                                  value: _videoState.uploadProgress.clamp(0.0, 1.0),
+                                ),
                               ),
                               const SizedBox(height: 6),
-                              Text(
-                                _videoState.uploadProgress > 0
-                                    ? 'Uploading video... ${(_videoState.uploadProgress * 100).round()}%'
-                                    : 'Uploading video to room...',
-                                style: Theme.of(context).textTheme.bodySmall,
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      _videoState.totalBytes > 0
+                                          ? 'Uploading ${(_videoState.uploadProgress * 100).round()}% · '
+                                              '${(_videoState.uploadedBytes / (1024 * 1024)).toStringAsFixed(1)} / '
+                                              '${(_videoState.totalBytes / (1024 * 1024)).toStringAsFixed(1)} MB'
+                                          : 'Uploading ${(_videoState.uploadProgress * 100).round()}%...',
+                                      style: Theme.of(context).textTheme.bodySmall,
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    key: const Key('cancel_upload_btn'),
+                                    onPressed: _videoState.cancelUpload,
+                                    icon: const Icon(Icons.close_rounded, size: 16),
+                                    label: const Text('Cancel'),
+                                  ),
+                                ],
                               ),
                             ],
                             if (_videoState.statusNotice != null) ...[
