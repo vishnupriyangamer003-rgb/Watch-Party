@@ -169,9 +169,17 @@ class GlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isLight = Theme.of(context).brightness == Brightness.light;
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
+        gradient: isPrimary && onPressed != null
+            ? const LinearGradient(
+                colors: [Color(0xFF6366F1), Color(0xFF8B5CF6)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              )
+            : null,
         boxShadow: isPrimary && onPressed != null
             ? const [
                 BoxShadow(
@@ -185,14 +193,23 @@ class GlassButton extends StatelessWidget {
       child: ElevatedButton(
         onPressed: isLoading ? null : onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: isPrimary ? WpColors.accent : WpColors.glassStrong,
-          foregroundColor: isPrimary ? WpColors.bgBase : WpColors.textPrimary,
+          backgroundColor: isPrimary
+              ? Colors.transparent
+              : (isLight ? WpColors.glassStrongLight : WpColors.glassStrong),
+          shadowColor: Colors.transparent,
+          foregroundColor: isPrimary
+              ? Colors.white
+              : (isLight ? WpColors.textPrimaryLight : WpColors.textPrimary),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(999),
             side: isPrimary
                 ? BorderSide.none
-                : const BorderSide(color: WpColors.glassBorder),
+                : BorderSide(
+                    color: isLight
+                        ? WpColors.glassBorderLight
+                        : WpColors.glassBorder,
+                  ),
           ),
           elevation: 0,
         ),

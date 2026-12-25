@@ -61,6 +61,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       _watchState.loadPlayback(widget.roomId);
       _watchState.startSyncPolling(widget.roomId);
       _chatState.loadMessages(widget.roomId);
+      _chatState.startChatPolling(widget.roomId);
       _videoState.loadVideos(widget.roomId);
     });
   }
@@ -105,14 +106,29 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     final baseUrl = widget.socialState.auth.api.baseUrl;
     final token = widget.socialState.auth.token ?? '';
     final streamPath = '/api/rooms/${widget.roomId}/videos/$videoId/stream';
-    final streamUri = Uri.parse('$baseUrl$streamPath');
+    var streamUri = Uri.parse('$baseUrl$streamPath');
+    var headers = <String, String>{
+      if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+      ...widget.socialState.auth.api.signedHeaders('GET', streamPath),
+    };
+
+    try {
+      final urlData = await widget.socialState.auth.api.request(
+        method: 'GET',
+        path: '/api/rooms/${widget.roomId}/videos/$videoId/stream-url',
+        token: token,
+      );
+      if (urlData['provider'] == 'r2' && urlData['signed_url'] is String) {
+        streamUri = Uri.parse(urlData['signed_url'] as String);
+        headers = const {};
+      }
+    } catch (_) {
+      // Fallback to authenticated /stream endpoint.
+    }
 
     final controller = VideoPlayerController.networkUrl(
       streamUri,
-      httpHeaders: {
-        if (token.isNotEmpty) 'Authorization': 'Bearer $token',
-        ...widget.socialState.auth.api.signedHeaders('GET', streamPath),
-      },
+      httpHeaders: headers,
     );
 
     try {
@@ -275,9 +291,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
             final canControl = isStaff || myRole == 'host';
             final playback = _watchState.playback;
             final scheduledAt = playback?.scheduledStartAt;
-            final countdownRemaining = scheduledAt != null
-                ? scheduledAt.difference(DateTime.now())
-                : null;
+            final countdownRemaining = scheduledAt?.difference(DateTime.now());
             final showCountdown =
                 countdownRemaining != null && !countdownRemaining.isNegative;
 
@@ -441,18 +455,42 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                         ),
                       ),
                       if (room != null)
-                        GlassCard(
-                          tier: GlassTier.subtle,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          borderRadius: 999,
-                          child: Text(
-                            room.inviteCode,
-                            style: const TextStyle(
-                              color: WpColors.accent,
-                              fontWeight: FontWeight.w700,
+                        InkWell(
+                          key: const Key('copy_invite_code_btn'),
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () {
+                            Clipboard.setData(ClipboardData(text: room.inviteCode));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Copied invite code: ${room.inviteCode}'),
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
+                          },
+                          child: GlassCard(
+                            tier: GlassTier.subtle,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            borderRadius: 999,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  room.inviteCode,
+                                  style: const TextStyle(
+                                    color: WpColors.accent,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(
+                                  Icons.copy_rounded,
+                                  size: 13,
+                                  color: WpColors.accent,
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -698,8 +736,11 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                               ),
                             ],
                             const SizedBox(height: 10),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 GlassButton(
                                   key: const Key('playback_fullscreen_btn'),
@@ -710,6 +751,28 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                   isPrimary: false,
                                   onPressed: _toggleFullScreen,
                                 ),
+                                for (final emoji in const ['🔥', '❤️', '😂', '👏', '😮'])
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(999),
+                                    onTap: () => _chatState.sendMessage(
+                                      widget.roomId,
+                                      emoji,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 7,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: WpColors.glassSubtle,
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: WpColors.glassBorder,
+                                        ),
+                                      ),
+                                      child: Text(emoji, style: const TextStyle(fontSize: 15)),
+                                    ),
+                                  ),
                               ],
                             ),
                           ],
@@ -727,10 +790,16 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                             ),
                             if (_videoState.isUploading) ...[
                               const SizedBox(height: 10),
-                              const LinearProgressIndicator(),
+                              LinearProgressIndicator(
+                                value: _videoState.uploadProgress > 0
+                                    ? _videoState.uploadProgress
+                                    : null,
+                              ),
                               const SizedBox(height: 6),
                               Text(
-                                'Uploading video to room...',
+                                _videoState.uploadProgress > 0
+                                    ? 'Uploading video... ${(_videoState.uploadProgress * 100).round()}%'
+                                    : 'Uploading video to room...',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],
@@ -1036,6 +1105,18 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                           '${m.displayName ?? m.username} (${m.role})',
                                         ),
                                       ),
+                                      if (myRole == 'owner' && m.role != 'owner')
+                                        TextButton(
+                                          onPressed: () => state.updateMemberRole(
+                                            widget.roomId,
+                                            m.userId,
+                                            m.role == 'host' ? 'member' : 'host',
+                                          ),
+                                          child: Text(
+                                            m.role == 'host' ? 'Remove Host' : 'Make Host',
+                                            style: const TextStyle(color: WpColors.accent),
+                                          ),
+                                        ),
                                       if (isStaff && m.role != 'owner') ...[
                                         TextButton(
                                           onPressed: () => state.moderateMember(
