@@ -91,6 +91,7 @@ Route::middleware(['auth:sanctum', EnsureActiveUser::class, 'throttle:api'])->gr
         Route::post('/{room}/videos/upload/init', [VideoUploadController::class, 'initUpload'])->middleware('throttle:video-upload');
         Route::post('/{room}/videos/{video}/upload/progress', [VideoUploadController::class, 'updateProgress']);
         Route::post('/{room}/videos/{video}/upload/complete', [VideoUploadController::class, 'completeUpload']);
+        Route::post('/{room}/videos/{video}/upload/abort', [VideoUploadController::class, 'abortUpload']);
         Route::get('/{room}/videos/{video}/compression-status', [VideoCompressionController::class, 'status']);
         Route::post('/{room}/videos/{video}/compress', [VideoCompressionController::class, 'queue']);
         Route::post('/{room}/videos/{video}/compress/retry', [VideoCompressionController::class, 'retry']);

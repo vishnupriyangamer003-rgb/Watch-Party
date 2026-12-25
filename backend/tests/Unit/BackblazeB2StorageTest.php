@@ -29,6 +29,12 @@ class BackblazeB2StorageTest extends TestCase
         $downloadUrl = $b2->createPresignedDownloadUrl('WatchParty/originals/test.mp4', 1800);
         $this->assertStringContainsString('s3.eu-central-003.backblazeb2.com', $downloadUrl);
         $this->assertStringContainsString('X-Amz-Signature=', $downloadUrl);
+
+        $partUrls = $b2->createPresignedPartUrls('WatchParty/originals/test.mp4', 'upload-123', 3, 7200);
+        $this->assertCount(3, $partUrls);
+        $this->assertSame(1, $partUrls[0]['part_number']);
+        $this->assertStringContainsString('partNumber=2', $partUrls[1]['upload_url']);
+        $this->assertStringContainsString('uploadId=upload-123', $partUrls[2]['upload_url']);
     }
 
     public function test_storage_factory_resolves_b2_provider(): void

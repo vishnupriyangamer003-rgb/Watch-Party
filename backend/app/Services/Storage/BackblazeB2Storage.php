@@ -111,6 +111,95 @@ class BackblazeB2Storage implements StorageProviderInterface
         return (string) $this->client()->createPresignedRequest($cmd, "+{$expiresSeconds} seconds")->getUri();
     }
 
+    public function createMultipartUpload(string $objectKey, string $contentType): string
+    {
+        $this->ensureConfigured();
+        $key = ltrim($objectKey, '/');
+
+        $result = $this->client()->createMultipartUpload([
+            'Bucket' => $this->bucket(),
+            'Key' => $key,
+            'ContentType' => $contentType,
+        ]);
+
+        $uploadId = (string) ($result['UploadId'] ?? '');
+        if ($uploadId === '') {
+            throw new StorageException('Backblaze B2 did not return an UploadId.');
+        }
+
+        return $uploadId;
+    }
+
+    /**
+     * @return array<int, array{part_number: int, upload_url: string}>
+     */
+    public function createPresignedPartUrls(
+        string $objectKey,
+        string $uploadId,
+        int $partCount,
+        int $expiresSeconds = 7200,
+    ): array {
+        $this->ensureConfigured();
+        $key = ltrim($objectKey, '/');
+        $parts = [];
+
+        for ($partNumber = 1; $partNumber <= $partCount; $partNumber++) {
+            $cmd = $this->client()->getCommand('UploadPart', [
+                'Bucket' => $this->bucket(),
+                'Key' => $key,
+                'UploadId' => $uploadId,
+                'PartNumber' => $partNumber,
+            ]);
+            $parts[] = [
+                'part_number' => $partNumber,
+                'upload_url' => (string) $this->client()->createPresignedRequest($cmd, "+{$expiresSeconds} seconds")->getUri(),
+            ];
+        }
+
+        return $parts;
+    }
+
+    /**
+     * @param  array<int, array{part_number: int, etag: string}>  $parts
+     */
+    public function completeMultipartUpload(string $objectKey, string $uploadId, array $parts): void
+    {
+        $this->ensureConfigured();
+        $key = ltrim($objectKey, '/');
+
+        usort($parts, fn (array $a, array $b): int => $a['part_number'] <=> $b['part_number']);
+
+        $formatted = array_map(fn (array $p): array => [
+            'PartNumber' => (int) $p['part_number'],
+            'ETag' => '"'.trim((string) $p['etag'], '"').'"',
+        ], $parts);
+
+        $this->client()->completeMultipartUpload([
+            'Bucket' => $this->bucket(),
+            'Key' => $key,
+            'UploadId' => $uploadId,
+            'MultipartUpload' => [
+                'Parts' => $formatted,
+            ],
+        ]);
+    }
+
+    public function abortMultipartUpload(string $objectKey, string $uploadId): void
+    {
+        $this->ensureConfigured();
+        $key = ltrim($objectKey, '/');
+
+        try {
+            $this->client()->abortMultipartUpload([
+                'Bucket' => $this->bucket(),
+                'Key' => $key,
+                'UploadId' => $uploadId,
+            ]);
+        } catch (Throwable) {
+            // Ignore already-completed or expired upload IDs.
+        }
+    }
+
     public function downloadFile(string $fileId, string $localPath): void
     {
         $this->ensureConfigured();

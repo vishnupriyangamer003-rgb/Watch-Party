@@ -12,6 +12,7 @@ use App\Models\VideoUpload;
 use App\Models\WatchRoom;
 use App\Services\NotificationService;
 use App\Services\Playback\PlaybackStateService;
+use App\Services\Storage\BackblazeB2Storage;
 use App\Services\Storage\GoogleDriveStorage;
 use App\Services\Storage\StorageException;
 use App\Services\Storage\StorageFactory;
@@ -229,14 +230,30 @@ class VideoUploadController extends Controller
             return response()->json(['message' => 'User storage quota exceeded.'], 422);
         }
 
+        $multipart = null;
         try {
             $provider = $this->storageFactory->activeProvider();
             $storagePath = 'WatchParty/originals/'.Str::uuid()->toString().".{$ext}";
-            $resumableUri = $provider->initResumableUpload(
-                $storagePath,
-                $validated['mime_type'],
-                (int) $validated['size_bytes']
-            );
+            $sizeBytes = (int) $validated['size_bytes'];
+            $partSizeBytes = 16 * 1024 * 1024; // 16 MB balanced mobile parts
+            $multipartThreshold = 20 * 1024 * 1024; // 20 MB
+
+            if ($provider instanceof BackblazeB2Storage && $sizeBytes >= $multipartThreshold) {
+                $uploadId = $provider->createMultipartUpload($storagePath, $validated['mime_type']);
+                $partCount = (int) ceil($sizeBytes / $partSizeBytes);
+                $multipart = [
+                    'upload_id' => $uploadId,
+                    'part_size_bytes' => $partSizeBytes,
+                    'parts' => $provider->createPresignedPartUrls($storagePath, $uploadId, $partCount, 7200),
+                ];
+                $resumableUri = "b2-multipart:{$uploadId}";
+            } else {
+                $resumableUri = $provider->initResumableUpload(
+                    $storagePath,
+                    $validated['mime_type'],
+                    $sizeBytes
+                );
+            }
         } catch (StorageException $e) {
             return response()->json(['message' => $e->getMessage()], 503);
         }
@@ -274,7 +291,10 @@ class VideoUploadController extends Controller
                 'status' => $upload->status,
                 'provider' => $provider->providerName(),
                 'storage_path' => $storagePath,
-                ...(in_array($provider->providerName(), ['r2', 'b2'], true) ? ['upload_url' => $resumableUri] : []),
+                ...(in_array($provider->providerName(), ['r2', 'b2'], true) && $multipart === null
+                    ? ['upload_url' => $resumableUri]
+                    : []),
+                ...($multipart !== null ? ['multipart' => $multipart] : []),
                 'expires_at' => $upload->expires_at?->toIso8601String(),
             ],
         ], 201);
@@ -329,12 +349,23 @@ class VideoUploadController extends Controller
         $validated = $request->validate([
             'provider_file_id' => ['required', 'string', 'max:128'],
             'storage_path' => ['required', 'string', 'max:500'],
+            'upload_id' => ['nullable', 'string', 'max:256'],
+            'parts' => ['nullable', 'array', 'min:1'],
+            'parts.*.part_number' => ['required_with:parts', 'integer', 'min:1'],
+            'parts.*.etag' => ['required_with:parts', 'string', 'max:128'],
             'auto_play' => ['nullable', 'boolean'],
             'scheduled_start_at' => ['nullable', 'date'],
         ]);
 
         try {
             $provider = $this->storageFactory->activeProvider();
+            if ($provider instanceof BackblazeB2Storage && ! empty($validated['upload_id']) && ! empty($validated['parts'])) {
+                $provider->completeMultipartUpload(
+                    $validated['provider_file_id'],
+                    (string) $validated['upload_id'],
+                    $validated['parts']
+                );
+            }
             $verified = $provider->verifyFile(
                 $validated['provider_file_id'],
                 (int) ($video->original_size_bytes ?? 0)
@@ -371,7 +402,7 @@ class VideoUploadController extends Controller
                 'status' => 'completed',
             ]);
 
-            $isDirectReady = in_array($provider->providerName(), ['r2', 'local'], true);
+            $isDirectReady = in_array($provider->providerName(), ['r2', 'b2', 'local'], true);
             $video->update([
                 'original_file_id' => $storageFile->id,
                 'upload_status' => 'uploaded',
@@ -410,6 +441,48 @@ class VideoUploadController extends Controller
             'video' => $this->formatVideo($video->fresh()),
             ...($playbackState !== null ? ['playback' => $playbackState] : []),
         ]);
+    }
+
+    public function abortUpload(Request $request, WatchRoom $room, Video $video): JsonResponse
+    {
+        if (! $this->canManageVideo($room, $video, $request->user())) {
+            return response()->json(['message' => 'Forbidden.'], 403);
+        }
+
+        $validated = $request->validate([
+            'storage_path' => ['nullable', 'string', 'max:500'],
+            'upload_id' => ['nullable', 'string', 'max:256'],
+        ]);
+
+        $upload = VideoUpload::where('video_id', $video->id)
+            ->where('status', 'active')
+            ->latest('id')
+            ->first();
+
+        try {
+            $provider = $this->storageFactory->activeProvider();
+            $uploadId = $validated['upload_id'] ?? null;
+            if (! $uploadId && $upload && str_starts_with((string) $upload->resumable_uri, 'b2-multipart:')) {
+                $uploadId = substr((string) $upload->resumable_uri, strlen('b2-multipart:'));
+            }
+            if ($provider instanceof BackblazeB2Storage && ! empty($uploadId) && ! empty($validated['storage_path'])) {
+                $provider->abortMultipartUpload((string) $validated['storage_path'], (string) $uploadId);
+            }
+        } catch (StorageException) {
+            // Best-effort remote abort.
+        }
+
+        if ($upload) {
+            $upload->update(['status' => 'aborted']);
+        }
+        if ($video->upload_status === 'uploading') {
+            $video->update([
+                'upload_status' => 'failed',
+                'failure_reason' => 'Upload cancelled by user.',
+            ]);
+        }
+
+        return response()->json(['status' => 'aborted']);
     }
 
     private function activeMembership(WatchRoom $room, User $user): ?RoomMember
