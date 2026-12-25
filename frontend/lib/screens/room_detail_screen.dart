@@ -36,6 +36,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   VideoPlayerController? _videoController;
   int? _activeVideoId;
   bool _isInitializingPlayer = false;
+  bool _isSeeking = false;
   bool _isFullScreen = false;
   String? _playerError;
   DateTime? _scheduledStartAt;
@@ -118,7 +119,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         path: '/api/rooms/${widget.roomId}/videos/$videoId/stream-url',
         token: token,
       );
-      if (urlData['provider'] == 'r2' && urlData['signed_url'] is String) {
+      if ((urlData['provider'] == 'r2' || urlData['provider'] == 'b2') &&
+          urlData['signed_url'] is String) {
         streamUri = Uri.parse(urlData['signed_url'] as String);
         headers = const {};
       }
@@ -176,14 +178,37 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     final controller = _videoController;
     if (controller == null || !controller.value.isInitialized) return;
 
-    final targetSeconds = playback.currentPositionSeconds;
-    final localSeconds = controller.value.position.inMilliseconds / 1000.0;
-    if ((localSeconds - targetSeconds).abs() > 1.8) {
-      final duration = controller.value.duration;
-      final clampedMs = (targetSeconds * 1000)
-          .round()
-          .clamp(0, duration.inMilliseconds);
-      await controller.seekTo(Duration(milliseconds: clampedMs));
+    // Avoid interrupting active buffering with redundant seek calls.
+    if (!controller.value.isBuffering && !_isSeeking) {
+      final targetSeconds = playback.currentPositionSeconds;
+      final localSeconds = controller.value.position.inMilliseconds / 1000.0;
+      final drift = targetSeconds - localSeconds;
+      final baseRate = playback.playbackRate.clamp(0.5, 2.0);
+
+      if (drift.abs() > 2.5) {
+        _isSeeking = true;
+        try {
+          final duration = controller.value.duration;
+          final clampedMs = (targetSeconds * 1000)
+              .round()
+              .clamp(0, duration.inMilliseconds);
+          await controller.seekTo(Duration(milliseconds: clampedMs));
+          if (controller.value.playbackSpeed != baseRate) {
+            await controller.setPlaybackSpeed(baseRate);
+          }
+        } finally {
+          _isSeeking = false;
+        }
+      } else if (playback.isPlaying && drift.abs() > 0.6) {
+        final nudged = drift > 0
+            ? (baseRate + 0.06).clamp(0.5, 2.0)
+            : (baseRate - 0.06).clamp(0.5, 2.0);
+        if ((controller.value.playbackSpeed - nudged).abs() > 0.01) {
+          await controller.setPlaybackSpeed(nudged);
+        }
+      } else if ((controller.value.playbackSpeed - baseRate).abs() > 0.01) {
+        await controller.setPlaybackSpeed(baseRate);
+      }
     }
 
     if (playback.isPlaying && !controller.value.isPlaying) {

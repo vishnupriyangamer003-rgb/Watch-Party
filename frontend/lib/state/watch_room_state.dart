@@ -58,6 +58,7 @@ class WatchRoomState extends ChangeNotifier {
 
   PlaybackStateModel? playback;
   bool isLoading = false;
+  bool _isHeartbeatInFlight = false;
   String? errorMessage;
   Timer? _syncTimer;
 
@@ -129,27 +130,35 @@ class WatchRoomState extends ChangeNotifier {
   }
 
   Future<void> heartbeat(int roomId) async {
+    if (_isHeartbeatInFlight) return;
+    _isHeartbeatInFlight = true;
+    final sw = Stopwatch()..start();
     try {
       final data = await auth.api.request(
         method: 'POST',
         path: '/api/rooms/$roomId/playback/heartbeat',
         token: auth.token,
       );
+      sw.stop();
       if (playback != null) {
         final schedRaw = data['scheduled_start_at'] as String?;
+        final isPlaying = (data['is_playing'] as bool?) ?? playback!.isPlaying;
+        final rate = (data['playback_rate'] as num?)?.toDouble() ?? playback!.playbackRate;
+        final rawPos = (data['current_position_seconds'] as num?)?.toDouble() ??
+            playback!.currentPositionSeconds;
+        final latencyComp = isPlaying ? (sw.elapsedMilliseconds / 2000.0) * rate : 0.0;
         playback = PlaybackStateModel(
           roomId: playback!.roomId,
           videoId: data.containsKey('video_id')
               ? (data['video_id'] as num?)?.toInt()
               : playback!.videoId,
           youtubeId: playback!.youtubeId,
-          isPlaying: (data['is_playing'] as bool?) ?? playback!.isPlaying,
+          isPlaying: isPlaying,
           positionSeconds: playback!.positionSeconds,
-          currentPositionSeconds:
-              (data['current_position_seconds'] as num?)?.toDouble() ??
-                  playback!.currentPositionSeconds,
-          playbackRate:
-              (data['playback_rate'] as num?)?.toDouble() ?? playback!.playbackRate,
+          currentPositionSeconds: rawPos + latencyComp,
+          playbackRate: rate,
+          rotationDegrees:
+              (data['rotation_degrees'] as num?)?.toInt() ?? playback!.rotationDegrees,
           version: (data['version'] as num?)?.toInt() ?? playback!.version,
           scheduledVideoId: (data['scheduled_video_id'] as num?)?.toInt(),
           scheduledStartAt: schedRaw != null ? DateTime.tryParse(schedRaw) : null,
@@ -158,6 +167,8 @@ class WatchRoomState extends ChangeNotifier {
       }
     } catch (_) {
       // Heartbeat failures are non-fatal.
+    } finally {
+      _isHeartbeatInFlight = false;
     }
   }
 
