@@ -288,6 +288,11 @@
             </div>
         @endforeach
     </section>
+
+    <footer style="margin-top:20px; text-align:center; color:var(--muted); font-size:12.5px;">
+        © 2026 Watch Party · Built by <strong style="color:var(--text);">Vishnupriyan</strong> ·
+        <a href="mailto:vishnupriyangamer003@gmail.com" style="color:var(--accent); text-decoration:none;">vishnupriyangamer003@gmail.com</a>
+    </footer>
 </main>
 </body>
 </html>

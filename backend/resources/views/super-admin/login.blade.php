@@ -93,7 +93,10 @@
 </head>
 <body>
 <div class="card">
-    <div class="badge">Watch Party · Control Plane</div>
+    <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
+        <img src="/images/watch-party-logo.png" alt="Watch Party" width="44" height="44" style="border-radius:12px;">
+        <div class="badge" style="margin-bottom:0;">Watch Party · Control Plane</div>
+    </div>
     <h1>Super Admin</h1>
     <p>Sign in to manage platform modes, storage, users, and security.</p>
     @if ($errors->any())
@@ -107,6 +110,10 @@
         <input id="password" name="password" type="password" placeholder="••••••••" required>
         <button type="submit">Sign In to Console</button>
     </form>
+    <p style="margin:18px 0 0; text-align:center; font-size:12px; color:#94a3b8;">
+        © 2026 Watch Party · Built by <strong style="color:#e2e8f0;">Vishnupriyan</strong><br>
+        <a href="mailto:vishnupriyangamer003@gmail.com" style="color:#34d399; text-decoration:none;">vishnupriyangamer003@gmail.com</a>
+    </p>
 </div>
 </body>
 </html>

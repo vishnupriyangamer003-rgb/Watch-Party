@@ -9,6 +9,9 @@ Route::get('/', function () {
     return response()->json([
         'service' => 'watch-party-api',
         'status' => 'ok',
+        'author' => 'Vishnupriyan',
+        'contact' => 'vishnupriyangamer003@gmail.com',
+        'copyright' => '© 2026 Vishnupriyan. All rights reserved.',
     ]);
 });
 
