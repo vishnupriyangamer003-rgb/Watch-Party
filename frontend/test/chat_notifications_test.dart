@@ -143,10 +143,14 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.enterText(find.byKey(const Key('chat_message_input')), 'Hey team!');
+    await tester.ensureVisible(find.byKey(const Key('chat_send_btn')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('chat_send_btn')));
     await tester.pumpAndSettle();
-    expect(find.text('Hey team!'), findsOneWidget);
+    expect(find.text('Hey team!'), findsWidgets);
 
+    await tester.ensureVisible(find.text('🔥'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('🔥'));
     await tester.pumpAndSettle();
     expect(find.text('🔥 1'), findsOneWidget);
@@ -154,5 +158,14 @@ void main() {
     await tester.tap(find.byIcon(Icons.delete_outline_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Message deleted'), findsOneWidget);
+
+    // 3. Verify video reaction chips are removed & Full Chat page opens
+    expect(find.text('❤️'), findsNothing);
+    expect(find.text('😂'), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('open_full_chat_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('open_full_chat_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('full_chat_message_input')), findsOneWidget);
   });
 }

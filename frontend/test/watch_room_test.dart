@@ -113,8 +113,6 @@ void main() {
     expect(find.byKey(const Key('init_upload_btn')), findsNothing);
 
     // Admin upload & seek controls present
-    expect(find.byKey(const Key('pick_upload_video_btn')), findsOneWidget);
-    expect(find.byKey(const Key('schedule_timer_btn')), findsOneWidget);
     expect(find.byKey(const Key('playback_seek_back_10m_btn')), findsOneWidget);
     expect(find.byKey(const Key('playback_seek_back_30s_btn')), findsOneWidget);
     expect(find.byKey(const Key('playback_seek_fwd_30s_btn')), findsOneWidget);
@@ -128,6 +126,14 @@ void main() {
     await tester.tap(find.byKey(const Key('playback_seek_fwd_30s_btn')));
     await tester.pumpAndSettle();
     expect(playback['current_position_seconds'], 30.0);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('pick_upload_video_btn')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.byKey(const Key('pick_upload_video_btn')), findsOneWidget);
+    expect(find.byKey(const Key('schedule_timer_btn')), findsOneWidget);
   });
 
   testWidgets('regular room member cannot see upload or playback controls',
