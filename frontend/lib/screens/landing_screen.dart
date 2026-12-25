@@ -55,7 +55,7 @@ class _LandingScreenState extends State<LandingScreen> {
     final username = _usernameController.text.trim();
     final pin = _pinController.text.trim();
 
-    if (username.length < 3 || !RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(username)) {
+    if (username.length < 3 || !RegExp(r'^[\p{L}\p{N}_.-]+$', unicode: true).hasMatch(username)) {
       setState(() => _localError = 'Enter a username (min 3 chars: letters, numbers, _, ., -).');
       return;
     }

@@ -62,7 +62,7 @@ class AuthController extends Controller
     public function quickEnter(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'username' => ['required', 'string', 'min:3', 'max:50', 'regex:/^[A-Za-z0-9_.-]+$/'],
+            'username' => ['required', 'string', 'min:3', 'max:50', 'regex:/^[\p{L}\p{N}_.-]+$/u'],
             'pin' => ['required', 'string', 'regex:/^\d{4}$/'],
         ]);
 

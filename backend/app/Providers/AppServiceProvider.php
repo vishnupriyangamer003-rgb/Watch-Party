@@ -24,6 +24,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        mb_internal_encoding('UTF-8');
+
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
         }

@@ -84,8 +84,9 @@ class VideoUploadController extends Controller
         }
 
         $originalName = $file->getClientOriginalName() ?: 'video.mp4';
-        $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION));
-        if (! in_array($ext, self::ALLOWED_EXTENSIONS, true)) {
+        $safeOriginalName = $this->utf8Basename($originalName);
+        $ext = strtolower((string) preg_replace('/^.*\./u', '', $safeOriginalName));
+        if ($ext === strtolower($safeOriginalName) || ! in_array($ext, self::ALLOWED_EXTENSIONS, true)) {
             return response()->json(['message' => 'Unsupported video file extension.'], 422);
         }
 
@@ -128,16 +129,16 @@ class VideoUploadController extends Controller
 
         $title = trim((string) ($validated['title'] ?? ''));
         if ($title === '') {
-            $title = pathinfo($originalName, PATHINFO_FILENAME) ?: 'Room Video';
+            $title = trim((string) preg_replace('/\.[^.]+$/u', '', $safeOriginalName)) ?: 'Room Video';
         }
 
-        $video = DB::transaction(function () use ($user, $room, $title, $originalName, $sizeBytes, $mimeType, $provider, $stored, $storagePath): Video {
+        $video = DB::transaction(function () use ($user, $room, $title, $safeOriginalName, $sizeBytes, $mimeType, $provider, $stored, $storagePath): Video {
             $video = Video::create([
                 'owner_id' => $user->id,
                 'room_id' => $room->id,
                 'source_type' => 'upload',
                 'title' => $title,
-                'original_filename' => basename($originalName),
+                'original_filename' => mb_substr($safeOriginalName, 0, 500, 'UTF-8'),
                 'original_size_bytes' => $sizeBytes,
                 'mime_type' => $mimeType,
                 'visibility' => 'room',
@@ -217,8 +218,9 @@ class VideoUploadController extends Controller
             'size_bytes' => ['required', 'integer', 'min:1', "max:{$maxBytes}"],
         ]);
 
-        $ext = strtolower(pathinfo($validated['filename'], PATHINFO_EXTENSION));
-        if (! in_array($ext, self::ALLOWED_EXTENSIONS, true)) {
+        $safeFilename = $this->utf8Basename($validated['filename']);
+        $ext = strtolower((string) preg_replace('/^.*\./u', '', $safeFilename));
+        if ($ext === strtolower($safeFilename) || ! in_array($ext, self::ALLOWED_EXTENSIONS, true)) {
             return response()->json(['message' => 'Unsupported video file extension.'], 422);
         }
 
@@ -258,13 +260,13 @@ class VideoUploadController extends Controller
             return response()->json(['message' => $e->getMessage()], 503);
         }
 
-        [$video, $upload] = DB::transaction(function () use ($validated, $user, $room, $resumableUri): array {
+        [$video, $upload] = DB::transaction(function () use ($validated, $safeFilename, $user, $room, $resumableUri): array {
             $video = Video::create([
                 'owner_id' => $user->id,
                 'room_id' => $room->id,
                 'source_type' => 'upload',
                 'title' => $validated['title'],
-                'original_filename' => basename($validated['filename']),
+                'original_filename' => mb_substr($safeFilename, 0, 500, 'UTF-8'),
                 'original_size_bytes' => (int) $validated['size_bytes'],
                 'mime_type' => $validated['mime_type'],
                 'visibility' => 'room',
@@ -483,6 +485,13 @@ class VideoUploadController extends Controller
         }
 
         return response()->json(['status' => 'aborted']);
+    }
+
+    private function utf8Basename(string $path): string
+    {
+        $stripped = (string) preg_replace('/^.*[\\\\\/]/u', '', trim($path));
+
+        return $stripped !== '' ? $stripped : 'video.mp4';
     }
 
     private function activeMembership(WatchRoom $room, User $user): ?RoomMember

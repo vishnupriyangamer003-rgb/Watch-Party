@@ -118,13 +118,15 @@ class ApiClient {
     try {
       final req = await client.openUrl(method, uri);
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      req.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+      req.headers.set(HttpHeaders.contentTypeHeader, 'application/json; charset=utf-8');
       if (token != null && token.isNotEmpty) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       }
       signedHeaders(method, path).forEach((k, v) => req.headers.set(k, v));
       if (body != null) {
-        req.write(jsonEncode(body));
+        final encoded = utf8.encode(jsonEncode(body));
+        req.contentLength = encoded.length;
+        req.add(encoded);
       }
 
       final resp = await req.close();
