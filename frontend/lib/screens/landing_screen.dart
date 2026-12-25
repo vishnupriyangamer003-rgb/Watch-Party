@@ -144,18 +144,27 @@ class _LandingScreenState extends State<LandingScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Center(
-                          child: Container(
-                            width: 68,
-                            height: 68,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: WpColors.accent.withValues(alpha: 0.18),
-                              border: Border.all(color: WpColors.accent),
-                            ),
-                            child: const Icon(
-                              Icons.play_arrow_rounded,
-                              size: 38,
-                              color: WpColors.accent,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(18),
+                            child: Image.asset(
+                              'assets/images/watch_party_logo.png',
+                              width: 72,
+                              height: 72,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                width: 68,
+                                height: 68,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: WpColors.accent.withValues(alpha: 0.18),
+                                  border: Border.all(color: WpColors.accent),
+                                ),
+                                child: const Icon(
+                                  Icons.play_arrow_rounded,
+                                  size: 38,
+                                  color: WpColors.accent,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -243,6 +252,12 @@ class _LandingScreenState extends State<LandingScreen> {
                             onChanged: widget.onServerUrlChanged,
                           ),
                         ],
+                        const SizedBox(height: 18),
+                        Text(
+                          '© 2026 Watch Party · Vishnupriyan\nvishnupriyangamer003@gmail.com',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11),
+                        ),
                       ],
                     ),
                   );

@@ -582,6 +582,12 @@ class _SettingsTab extends StatelessWidget {
                 icon: Icons.logout_rounded,
                 onPressed: authState.logout,
               ),
+              const SizedBox(height: 18),
+              Text(
+                '© 2026 Watch Party · Built by Vishnupriyan\nvishnupriyangamer003@gmail.com',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+              ),
             ],
           ),
         ),
