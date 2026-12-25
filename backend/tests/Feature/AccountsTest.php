@@ -209,14 +209,59 @@ class AccountsTest extends TestCase
             ->assertJsonPath('tokens_count', 1);
     }
 
-    public function test_quick_enter_by_name_creates_session_and_token(): void
+    public function test_quick_enter_creates_new_user_with_pin_and_logs_in_existing_user(): void
     {
-        $resp = $this->postJson('/api/accounts/quick-enter', [
-            'name' => 'Alex Guest',
+        $createResp = $this->postJson('/api/accounts/quick-enter', [
+            'username' => 'Vichu_Watch',
+            'pin' => '2580',
         ]);
 
-        $resp->assertStatus(201)
-            ->assertJsonStructure(['token', 'user' => ['id', 'username', 'profile']])
-            ->assertJsonPath('user.profile.display_name', 'Alex Guest');
+        $createResp->assertStatus(201)
+            ->assertJsonPath('is_new', true)
+            ->assertJsonPath('user.username', 'Vichu_Watch')
+            ->assertJsonStructure(['token', 'user' => ['id', 'username', 'profile']]);
+
+        // Case-insensitive existing username + matching PIN opens existing account
+        $loginResp = $this->postJson('/api/accounts/quick-enter', [
+            'username' => 'vichu_watch',
+            'pin' => '2580',
+        ]);
+
+        $loginResp->assertStatus(200)
+            ->assertJsonPath('is_new', false)
+            ->assertJsonPath('user.username', 'Vichu_Watch');
+    }
+
+    public function test_quick_enter_wrong_pin_returns_409_with_suggestion_and_blocks_admins(): void
+    {
+        User::factory()->create([
+            'username' => 'alex_pin',
+            'email' => 'alex_pin@pin.watchparty.local',
+            'password' => '1234',
+            'role' => 'member',
+        ]);
+
+        $mismatch = $this->postJson('/api/accounts/quick-enter', [
+            'username' => 'alex_pin',
+            'pin' => '9999',
+        ]);
+
+        $mismatch->assertStatus(409)
+            ->assertJsonPath('code', 'pin_mismatch')
+            ->assertJsonPath('suggested_username', 'alex_pin_2');
+
+        User::factory()->create([
+            'username' => 'superadmin',
+            'email' => 'superadmin@watchparty.local',
+            'password' => 'Admin@12345',
+            'role' => 'super_admin',
+        ]);
+
+        $adminAttempt = $this->postJson('/api/accounts/quick-enter', [
+            'username' => 'superadmin',
+            'pin' => '1234',
+        ]);
+
+        $adminAttempt->assertStatus(403);
     }
 }
