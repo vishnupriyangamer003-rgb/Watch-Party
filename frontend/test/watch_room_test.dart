@@ -5,6 +5,7 @@ import 'package:watch_party/services/api_client.dart';
 import 'package:watch_party/state/auth_state.dart';
 import 'package:watch_party/state/social_state.dart';
 import 'package:watch_party/state/video_state.dart';
+import 'package:watch_party/state/watch_room_state.dart';
 import 'package:watch_party/theme/wp_theme.dart';
 
 void main() {
@@ -303,5 +304,74 @@ void main() {
     expect(progressSteps, containsAllInOrder([0.0, 0.5, 1.0]));
     expect(videoState.videos.length, 1);
     expect(videoState.statusNotice, contains('streaming'));
+  });
+
+  test('WatchRoomState heartbeat preserves rotationDegrees and prevents overlap',
+      () async {
+    var heartbeatCalls = 0;
+    final client = ApiClient(
+      baseUrl: 'http://localhost:8000',
+      requestFn: ({
+        required String method,
+        required String path,
+        Map<String, dynamic>? body,
+        String? token,
+      }) async {
+        if (method == 'POST' && path == '/api/accounts/login') {
+          return {
+            'token': 'tok-1',
+            'user': {
+              'id': 1,
+              'username': 'host_u',
+              'email': 'host@example.com',
+              'role': 'member',
+              'is_online': true,
+              'profile': {'display_name': 'Host'},
+            },
+          };
+        }
+        if (method == 'GET' && path == '/api/rooms/7/playback') {
+          return {
+            'playback': {
+              'room_id': 7,
+              'video_id': 12,
+              'is_playing': true,
+              'position_seconds': 10.0,
+              'current_position_seconds': 10.0,
+              'playback_rate': 1.0,
+              'rotation_degrees': 90,
+              'version': 2,
+            },
+          };
+        }
+        if (method == 'POST' && path == '/api/rooms/7/playback/heartbeat') {
+          heartbeatCalls++;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          return {
+            'video_id': 12,
+            'is_playing': true,
+            'current_position_seconds': 12.0,
+            'playback_rate': 1.0,
+            'version': 2,
+          };
+        }
+        return {};
+      },
+    );
+
+    final authState = AuthState(apiClient: client);
+    await authState.login(email: 'host@example.com', password: 'Secret');
+    final watchState = WatchRoomState(authState);
+    await watchState.loadPlayback(7);
+
+    // Fire two concurrent heartbeats; second should be skipped while first is in flight
+    await Future.wait([
+      watchState.heartbeat(7),
+      watchState.heartbeat(7),
+    ]);
+
+    expect(heartbeatCalls, 1);
+    expect(watchState.playback?.rotationDegrees, 90);
+    expect(watchState.playback?.currentPositionSeconds, greaterThanOrEqualTo(12.0));
   });
 }
