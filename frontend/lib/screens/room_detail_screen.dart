@@ -38,6 +38,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   bool _isInitializingPlayer = false;
   bool _isSeeking = false;
   bool _isFullScreen = false;
+  final Map<int, String> _prefetchedStreamUrls = {};
   String? _playerError;
   DateTime? _scheduledStartAt;
   Timer? _countdownTimer;
@@ -94,6 +95,28 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     _syncVideoController(playback);
   }
 
+  Future<String?> _fetchSignedStreamUrl(int videoId) async {
+    final cached = _prefetchedStreamUrls[videoId];
+    if (cached != null && cached.isNotEmpty) return cached;
+    final token = widget.socialState.auth.token ?? '';
+    try {
+      final urlData = await widget.socialState.auth.api.request(
+        method: 'GET',
+        path: '/api/rooms/${widget.roomId}/videos/$videoId/stream-url',
+        token: token,
+      );
+      if ((urlData['provider'] == 'r2' || urlData['provider'] == 'b2') &&
+          urlData['signed_url'] is String) {
+        final url = urlData['signed_url'] as String;
+        _prefetchedStreamUrls[videoId] = url;
+        return url;
+      }
+    } catch (_) {
+      // Fallback to authenticated /stream endpoint.
+    }
+    return null;
+  }
+
   Future<void> _initVideoPlayer(int videoId) async {
     if (_isInitializingPlayer && _activeVideoId == videoId) return;
     _isInitializingPlayer = true;
@@ -113,19 +136,10 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       ...widget.socialState.auth.api.signedHeaders('GET', streamPath),
     };
 
-    try {
-      final urlData = await widget.socialState.auth.api.request(
-        method: 'GET',
-        path: '/api/rooms/${widget.roomId}/videos/$videoId/stream-url',
-        token: token,
-      );
-      if ((urlData['provider'] == 'r2' || urlData['provider'] == 'b2') &&
-          urlData['signed_url'] is String) {
-        streamUri = Uri.parse(urlData['signed_url'] as String);
-        headers = const {};
-      }
-    } catch (_) {
-      // Fallback to authenticated /stream endpoint.
+    final prefetched = await _fetchSignedStreamUrl(videoId);
+    if (prefetched != null) {
+      streamUri = Uri.parse(prefetched);
+      headers = const {};
     }
 
     final controller = VideoPlayerController.networkUrl(
@@ -579,15 +593,23 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                 child: Stack(
                                   children: [
                                     isPlayerReady
-                                        ? Center(
-                                            child: RotatedBox(
-                                              quarterTurns: quarterTurns,
-                                              child: AspectRatio(
-                                                aspectRatio:
-                                                    controller.value.aspectRatio,
-                                                child: VideoPlayer(controller),
+                                        ? Stack(
+                                            children: [
+                                              Center(
+                                                child: RotatedBox(
+                                                  quarterTurns: quarterTurns,
+                                                  child: AspectRatio(
+                                                    aspectRatio:
+                                                        controller.value.aspectRatio,
+                                                    child: VideoPlayer(controller),
+                                                  ),
+                                                ),
                                               ),
-                                            ),
+                                              if (controller.value.isBuffering)
+                                                const Center(
+                                                  child: CircularProgressIndicator(),
+                                                ),
+                                            ],
                                           )
                                         : Center(
                                             child: Column(
@@ -776,6 +798,19 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                   isPrimary: false,
                                   onPressed: _toggleFullScreen,
                                 ),
+                                GlassButton(
+                                  key: const Key('playback_resync_btn'),
+                                  label: 'Re-sync',
+                                  icon: Icons.sync_rounded,
+                                  isPrimary: false,
+                                  onPressed: () async {
+                                    await _watchState.heartbeat(widget.roomId);
+                                    final latest = _watchState.playback;
+                                    if (latest != null) {
+                                      await _syncVideoController(latest);
+                                    }
+                                  },
+                                ),
                                 for (final emoji in const ['🔥', '❤️', '😂', '👏', '😮'])
                                   InkWell(
                                     borderRadius: BorderRadius.circular(999),
@@ -832,6 +867,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                           ? 'Uploading ${(_videoState.uploadProgress * 100).round()}% · '
                                               '${(_videoState.uploadedBytes / (1024 * 1024)).toStringAsFixed(1)} / '
                                               '${(_videoState.totalBytes / (1024 * 1024)).toStringAsFixed(1)} MB'
+                                              '${_videoState.uploadBytesPerSec > 0 ? ' (${(_videoState.uploadBytesPerSec / (1024 * 1024)).toStringAsFixed(1)} MB/s)' : ''}'
                                           : 'Uploading ${(_videoState.uploadProgress * 100).round()}%...',
                                       style: Theme.of(context).textTheme.bodySmall,
                                     ),

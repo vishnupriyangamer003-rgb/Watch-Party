@@ -43,6 +43,16 @@ typedef ApiPresignedUploadFn = Future<void> Function({
   void Function(int sentBytes, int totalBytes)? onProgress,
 });
 
+typedef ApiMultipartPartUploadFn = Future<String> Function({
+  required String uploadUrl,
+  required int partNumber,
+  required int startByte,
+  required int endByte,
+  List<int>? bytes,
+  String? filePath,
+  void Function(int deltaBytes)? onBytesSent,
+});
+
 class ApiClient {
   ApiClient({
     String? baseUrl,
@@ -50,6 +60,7 @@ class ApiClient {
     ApiRequestFn? requestFn,
     ApiUploadFn? uploadFn,
     ApiPresignedUploadFn? presignedUploadFn,
+    ApiMultipartPartUploadFn? multipartPartUploadFn,
   })  : _baseUrl = _normalizeBaseUrl(
           baseUrl ??
               const String.fromEnvironment(
@@ -64,7 +75,8 @@ class ApiClient {
             ),
         _requestFn = requestFn,
         _uploadFn = uploadFn,
-        _presignedUploadFn = presignedUploadFn;
+        _presignedUploadFn = presignedUploadFn,
+        _multipartPartUploadFn = multipartPartUploadFn;
 
   String _baseUrl;
   String get baseUrl => _baseUrl;
@@ -78,6 +90,7 @@ class ApiClient {
   final ApiRequestFn? _requestFn;
   final ApiUploadFn? _uploadFn;
   final ApiPresignedUploadFn? _presignedUploadFn;
+  final ApiMultipartPartUploadFn? _multipartPartUploadFn;
 
   Map<String, String> signedHeaders(String method, String path) {
     if (signingSecret.isEmpty) return const {};
@@ -264,5 +277,160 @@ class ApiClient {
     } finally {
       client.close(force: true);
     }
+  }
+
+  Future<String> uploadPartToPresignedUrl({
+    required String uploadUrl,
+    required int partNumber,
+    required int startByte,
+    required int endByte,
+    List<int>? bytes,
+    String? filePath,
+    void Function(int deltaBytes)? onBytesSent,
+    void Function(void Function() cancel)? onCancelRegister,
+  }) async {
+    if (_multipartPartUploadFn != null) {
+      return _multipartPartUploadFn(
+        uploadUrl: uploadUrl,
+        partNumber: partNumber,
+        startByte: startByte,
+        endByte: endByte,
+        bytes: bytes,
+        filePath: filePath,
+        onBytesSent: onBytesSent,
+      );
+    }
+
+    final uri = Uri.parse(uploadUrl);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 30)
+      ..idleTimeout = const Duration(minutes: 5);
+
+    var cancelled = false;
+    onCancelRegister?.call(() {
+      cancelled = true;
+      client.close(force: true);
+    });
+
+    try {
+      final req = await client.putUrl(uri);
+      final partLen = endByte - startByte;
+      req.contentLength = partLen;
+
+      if (filePath != null && filePath.isNotEmpty) {
+        final file = File(filePath);
+        final trackedStream = file.openRead(startByte, endByte).transform<List<int>>(
+          StreamTransformer.fromHandlers(
+            handleData: (chunk, sink) {
+              if (cancelled) {
+                sink.addError(ApiException(499, 'Upload cancelled.'));
+                return;
+              }
+              sink.add(chunk);
+              onBytesSent?.call(chunk.length);
+            },
+          ),
+        );
+        await req.addStream(trackedStream);
+      } else if (bytes != null) {
+        final slice = bytes.sublist(startByte, endByte);
+        req.add(slice);
+        onBytesSent?.call(slice.length);
+      } else {
+        throw ApiException(400, 'No video file selected.');
+      }
+
+      final resp = await req.close();
+      await resp.drain<void>();
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        throw ApiException(resp.statusCode, 'Part $partNumber upload failed (${resp.statusCode})');
+      }
+
+      final etag = resp.headers.value('etag') ?? resp.headers.value('ETag') ?? '';
+      if (etag.isEmpty) {
+        throw ApiException(502, 'Missing ETag for uploaded part $partNumber.');
+      }
+      return etag.replaceAll('"', '');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Balanced parallel multipart upload (default 3 concurrent threads) with per-part retry.
+  Future<List<Map<String, dynamic>>> uploadMultipartPartsParallel({
+    required List<Map<String, dynamic>> parts,
+    required int totalBytes,
+    required int partSizeBytes,
+    List<int>? bytes,
+    String? filePath,
+    int maxConcurrency = 3,
+    void Function(int sentBytes, int totalBytes)? onProgress,
+    void Function(void Function() cancel)? onCancelRegister,
+  }) async {
+    var cancelled = false;
+    final activeCancels = <void Function()>[];
+    onCancelRegister?.call(() {
+      cancelled = true;
+      for (final c in activeCancels) {
+        c();
+      }
+    });
+
+    final partSent = List<int>.filled(parts.length, 0);
+    final results = List<Map<String, dynamic>?>.filled(parts.length, null);
+    var nextIndex = 0;
+
+    void emitProgress() {
+      if (onProgress == null) return;
+      final sum = partSent.fold<int>(0, (a, b) => a + b);
+      onProgress(sum.clamp(0, totalBytes), totalBytes);
+    }
+
+    Future<void> worker() async {
+      while (!cancelled) {
+        final idx = nextIndex++;
+        if (idx >= parts.length) return;
+
+        final p = parts[idx];
+        final partNumber = (p['part_number'] as num).toInt();
+        final uploadUrl = p['upload_url'] as String;
+        final startByte = (partNumber - 1) * partSizeBytes;
+        final endByte = (startByte + partSizeBytes).clamp(0, totalBytes);
+
+        for (var attempt = 1; attempt <= 3; attempt++) {
+          if (cancelled) return;
+          partSent[idx] = 0;
+          emitProgress();
+          try {
+            final etag = await uploadPartToPresignedUrl(
+              uploadUrl: uploadUrl,
+              partNumber: partNumber,
+              startByte: startByte,
+              endByte: endByte,
+              bytes: bytes,
+              filePath: filePath,
+              onCancelRegister: (c) => activeCancels.add(c),
+              onBytesSent: (delta) {
+                partSent[idx] += delta;
+                emitProgress();
+              },
+            );
+            results[idx] = {'part_number': partNumber, 'etag': etag};
+            break;
+          } catch (e) {
+            if (cancelled || attempt == 3) rethrow;
+            await Future<void>.delayed(Duration(milliseconds: 400 * attempt));
+          }
+        }
+      }
+    }
+
+    final workerCount = parts.length < maxConcurrency ? parts.length : maxConcurrency;
+    await Future.wait(List.generate(workerCount, (_) => worker()));
+    if (cancelled) {
+      throw ApiException(499, 'Upload cancelled.');
+    }
+
+    return results.whereType<Map<String, dynamic>>().toList();
   }
 }

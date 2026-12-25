@@ -45,6 +45,7 @@ class VideoState extends ChangeNotifier {
   double uploadProgress = 0.0;
   int uploadedBytes = 0;
   int totalBytes = 0;
+  double uploadBytesPerSec = 0.0;
   String? errorMessage;
   String? statusNotice;
   void Function()? _cancelActiveUpload;
@@ -81,11 +82,14 @@ class VideoState extends ChangeNotifier {
     uploadProgress = 0.0;
     uploadedBytes = 0;
     totalBytes = 0;
+    uploadBytesPerSec = 0.0;
     _uploadCancelled = false;
     _cancelActiveUpload = null;
     errorMessage = null;
     statusNotice = null;
     notifyListeners();
+
+    final uploadSw = Stopwatch()..start();
 
     try {
       final ext = filename.split('.').last.toLowerCase();
@@ -121,7 +125,70 @@ class VideoState extends ChangeNotifier {
         );
         final uploadInfo = initResp['upload'] as Map<String, dynamic>?;
         final videoInfo = initResp['video'] as Map<String, dynamic>?;
+        final multipart = uploadInfo?['multipart'] as Map<String, dynamic>?;
         final uploadUrl = uploadInfo?['upload_url'] as String?;
+
+        if (multipart != null && videoInfo?['id'] != null) {
+          final storagePath = uploadInfo!['storage_path'] as String;
+          final uploadId = multipart['upload_id'] as String;
+          final partSizeBytes = (multipart['part_size_bytes'] as num).toInt();
+          final rawParts = (multipart['parts'] as List<dynamic>)
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList();
+
+          try {
+            final completedParts = await auth.api.uploadMultipartPartsParallel(
+              parts: rawParts,
+              totalBytes: sizeBytes,
+              partSizeBytes: partSizeBytes,
+              bytes: bytes,
+              filePath: filePath,
+              maxConcurrency: 3,
+              onCancelRegister: (cancel) => _cancelActiveUpload = cancel,
+              onProgress: (sent, total) {
+                uploadedBytes = sent;
+                totalBytes = total > 0 ? total : sizeBytes;
+                uploadProgress =
+                    totalBytes > 0 ? (sent / totalBytes).clamp(0.0, 1.0) : 0.0;
+                final elapsedSec = uploadSw.elapsedMilliseconds / 1000.0;
+                uploadBytesPerSec = elapsedSec > 0.2 ? sent / elapsedSec : 0.0;
+                notifyListeners();
+              },
+            );
+
+            if (_uploadCancelled) {
+              await _abortRemoteUpload(roomId, (videoInfo!['id'] as num).toInt(), storagePath, uploadId);
+              errorMessage = 'Upload cancelled.';
+              return null;
+            }
+
+            final completeResp = await auth.api.request(
+              method: 'POST',
+              path: '/api/rooms/$roomId/videos/${videoInfo!['id']}/upload/complete',
+              token: auth.token,
+              body: {
+                'provider_file_id': storagePath,
+                'storage_path': storagePath,
+                'upload_id': uploadId,
+                'parts': completedParts,
+                'auto_play': autoPlay,
+                if (scheduledStartAt != null)
+                  'scheduled_start_at': scheduledStartAt.toUtc().toIso8601String(),
+              },
+            );
+            uploadProgress = 1.0;
+            statusNotice = scheduledStartAt != null
+                ? 'Video uploaded & scheduled!'
+                : 'Video uploaded & streaming to room!';
+            await loadVideos(roomId);
+            return completeResp;
+          } catch (e) {
+            if (_uploadCancelled) {
+              await _abortRemoteUpload(roomId, (videoInfo!['id'] as num).toInt(), storagePath, uploadId);
+            }
+            rethrow;
+          }
+        }
 
         if (uploadUrl != null &&
             uploadUrl.isNotEmpty &&
@@ -137,6 +204,8 @@ class VideoState extends ChangeNotifier {
               uploadedBytes = sent;
               totalBytes = total > 0 ? total : sizeBytes;
               uploadProgress = totalBytes > 0 ? (sent / totalBytes).clamp(0.0, 1.0) : 0.0;
+              final elapsedSec = uploadSw.elapsedMilliseconds / 1000.0;
+              uploadBytesPerSec = elapsedSec > 0.2 ? sent / elapsedSec : 0.0;
               notifyListeners();
             },
           );
@@ -206,7 +275,29 @@ class VideoState extends ChangeNotifier {
       uploadProgress = 0.0;
       uploadedBytes = 0;
       totalBytes = 0;
+      uploadBytesPerSec = 0.0;
       notifyListeners();
+    }
+  }
+
+  Future<void> _abortRemoteUpload(
+    int roomId,
+    int videoId,
+    String storagePath,
+    String uploadId,
+  ) async {
+    try {
+      await auth.api.request(
+        method: 'POST',
+        path: '/api/rooms/$roomId/videos/$videoId/upload/abort',
+        token: auth.token,
+        body: {
+          'storage_path': storagePath,
+          'upload_id': uploadId,
+        },
+      );
+    } catch (_) {
+      // Best-effort remote abort.
     }
   }
 

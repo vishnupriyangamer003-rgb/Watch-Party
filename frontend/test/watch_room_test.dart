@@ -374,4 +374,108 @@ void main() {
     expect(watchState.playback?.rotationDegrees, 90);
     expect(watchState.playback?.currentPositionSeconds, greaterThanOrEqualTo(12.0));
   });
+
+  test('VideoState uploads multipart parts in parallel and completes with ETags',
+      () async {
+    List<dynamic>? completedParts;
+    String? completedUploadId;
+    final uploadedPartNumbers = <int>[];
+
+    final client = ApiClient(
+      baseUrl: 'http://localhost:8000',
+      requestFn: ({
+        required String method,
+        required String path,
+        Map<String, dynamic>? body,
+        String? token,
+      }) async {
+        if (method == 'POST' && path == '/api/accounts/login') {
+          return {
+            'token': 'tok-1',
+            'user': {
+              'id': 1,
+              'username': 'host_u',
+              'email': 'host@example.com',
+              'role': 'member',
+              'is_online': true,
+              'profile': {'display_name': 'Host'},
+            },
+          };
+        }
+        if (method == 'POST' && path == '/api/rooms/7/videos/upload/init') {
+          return {
+            'video': {'id': 101, 'title': '2GB Movie'},
+            'upload': {
+              'id': 9,
+              'provider': 'b2',
+              'storage_path': 'WatchParty/originals/2gb.mp4',
+              'multipart': {
+                'upload_id': 'b2-up-777',
+                'part_size_bytes': 400,
+                'parts': [
+                  {'part_number': 1, 'upload_url': 'https://b2.example/p1'},
+                  {'part_number': 2, 'upload_url': 'https://b2.example/p2'},
+                  {'part_number': 3, 'upload_url': 'https://b2.example/p3'},
+                ],
+              },
+            },
+          };
+        }
+        if (method == 'POST' && path == '/api/rooms/7/videos/101/upload/complete') {
+          completedUploadId = body?['upload_id'] as String?;
+          completedParts = body?['parts'] as List<dynamic>?;
+          return {
+            'video': {
+              'id': 101,
+              'title': '2GB Movie',
+              'upload_status': 'uploaded',
+              'processing_status': 'ready',
+            },
+          };
+        }
+        if (method == 'GET' && path == '/api/rooms/7/videos') {
+          return {
+            'videos': [
+              {
+                'id': 101,
+                'title': '2GB Movie',
+                'upload_status': 'uploaded',
+                'processing_status': 'ready',
+              },
+            ],
+          };
+        }
+        return {};
+      },
+      multipartPartUploadFn: ({
+        required String uploadUrl,
+        required int partNumber,
+        required int startByte,
+        required int endByte,
+        List<int>? bytes,
+        String? filePath,
+        void Function(int deltaBytes)? onBytesSent,
+      }) async {
+        uploadedPartNumbers.add(partNumber);
+        onBytesSent?.call(endByte - startByte);
+        return 'etag-$partNumber';
+      },
+    );
+
+    final authState = AuthState(apiClient: client);
+    await authState.login(email: 'host@example.com', password: 'Secret');
+    final videoState = VideoState(authState);
+
+    final res = await videoState.uploadVideoFile(
+      roomId: 7,
+      filename: '2gb_movie.mp4',
+      bytes: List<int>.filled(1000, 7),
+      title: '2GB Movie',
+    );
+
+    expect(res?['video']?['id'], 101);
+    expect(uploadedPartNumbers, unorderedEquals([1, 2, 3]));
+    expect(completedUploadId, 'b2-up-777');
+    expect(completedParts?.length, 3);
+  });
 }

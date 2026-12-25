@@ -59,18 +59,28 @@ class WatchRoomState extends ChangeNotifier {
   PlaybackStateModel? playback;
   bool isLoading = false;
   bool _isHeartbeatInFlight = false;
+  bool _pollingActive = false;
   String? errorMessage;
   Timer? _syncTimer;
 
   void startSyncPolling(int roomId) {
+    _pollingActive = true;
+    _scheduleNextHeartbeat(roomId);
+  }
+
+  void _scheduleNextHeartbeat(int roomId) {
     _syncTimer?.cancel();
-    _syncTimer = Timer.periodic(
-      const Duration(seconds: 2),
-      (_) => heartbeat(roomId),
-    );
+    if (!_pollingActive) return;
+    final isPlaying = playback?.isPlaying ?? false;
+    final delay = Duration(seconds: isPlaying ? 2 : 5);
+    _syncTimer = Timer(delay, () async {
+      await heartbeat(roomId);
+      _scheduleNextHeartbeat(roomId);
+    });
   }
 
   void stopSyncPolling() {
+    _pollingActive = false;
     _syncTimer?.cancel();
     _syncTimer = null;
   }
