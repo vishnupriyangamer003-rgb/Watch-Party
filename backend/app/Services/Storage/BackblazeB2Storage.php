@@ -81,7 +81,7 @@ class BackblazeB2Storage implements StorageProviderInterface
     {
         $this->ensureConfigured();
 
-        return $this->createPresignedUploadUrl($storagePath, $contentType, 900);
+        return $this->createPresignedUploadUrl($storagePath, $contentType, 7200);
     }
 
     public function createPresignedUploadUrl(string $objectKey, string $contentType, int $expiresSeconds = 900): string

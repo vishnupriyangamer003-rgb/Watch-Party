@@ -3,8 +3,8 @@
 return [
     'email_verification_enabled' => (bool) env('EMAIL_VERIFICATION_ENABLED', false),
     'room_default_max_members' => (int) env('ROOM_DEFAULT_MAX_MEMBERS', 10),
-    'storage_user_quota_bytes' => (int) env('STORAGE_USER_QUOTA_BYTES', 5368709120),
-    'max_upload_size_bytes' => (int) env('MAX_UPLOAD_SIZE_BYTES', 2147483648),
+    'storage_user_quota_bytes' => (int) env('STORAGE_USER_QUOTA_BYTES', 16106127360),
+    'max_upload_size_bytes' => (int) env('MAX_UPLOAD_SIZE_BYTES', 3221225472),
     'video_history_cap_bytes' => (int) env('VIDEO_HISTORY_CAP_BYTES', 10737418240), // 10 GiB history cap
     'video_max_height' => (int) env('VIDEO_MAX_HEIGHT', 720),
     'video_crf' => (int) env('VIDEO_CRF', 24),

@@ -274,7 +274,7 @@ class VideoUploadController extends Controller
                 'status' => $upload->status,
                 'provider' => $provider->providerName(),
                 'storage_path' => $storagePath,
-                ...($provider->providerName() === 'r2' ? ['upload_url' => $resumableUri] : []),
+                ...(in_array($provider->providerName(), ['r2', 'b2'], true) ? ['upload_url' => $resumableUri] : []),
                 'expires_at' => $upload->expires_at?->toIso8601String(),
             ],
         ], 201);
