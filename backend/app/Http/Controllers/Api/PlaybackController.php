@@ -65,9 +65,10 @@ class PlaybackController extends Controller
         }
 
         $validated = $request->validate([
-            'command' => ['required', 'string', 'in:play,pause,seek,set_rate,change_video'],
+            'command' => ['required', 'string', 'in:play,pause,seek,set_rate,change_video,set_rotation'],
             'position_seconds' => ['required_if:command,seek', 'nullable', 'numeric', 'min:0'],
             'playback_rate' => ['required_if:command,set_rate', 'nullable', 'numeric', 'min:0.5', 'max:2.0'],
+            'rotation_degrees' => ['required_if:command,set_rotation', 'nullable', 'integer', 'in:0,90,180,270'],
             'video_id' => ['nullable', 'integer'],
             'youtube_id' => ['nullable', 'string', 'max:32', 'regex:/^[A-Za-z0-9_-]{6,32}$/'],
             'auto_play' => ['nullable', 'boolean'],

@@ -11,11 +11,13 @@ use App\Http\Controllers\Api\ProfileController;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Controllers\Api\RoomController;
 use App\Http\Controllers\Api\RoomInvitationController;
+use App\Http\Controllers\Api\SuperAdminController;
 use App\Http\Controllers\Api\VideoCompressionController;
 use App\Http\Controllers\Api\VideoDeletionController;
 use App\Http\Controllers\Api\VideoStreamController;
 use App\Http\Controllers\Api\VideoUploadController;
 use App\Http\Middleware\EnsureActiveUser;
+use App\Http\Middleware\EnsureSuperAdmin;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/google-drive/callback', [GoogleDriveOAuthController::class, 'callback'])->middleware('throttle:10,1');
@@ -93,6 +95,7 @@ Route::middleware(['auth:sanctum', EnsureActiveUser::class, 'throttle:api'])->gr
         Route::post('/{room}/videos/{video}/compress', [VideoCompressionController::class, 'queue']);
         Route::post('/{room}/videos/{video}/compress/retry', [VideoCompressionController::class, 'retry']);
         Route::get('/{room}/videos/{video}/stream', [VideoStreamController::class, 'stream']);
+        Route::get('/{room}/videos/{video}/stream-url', [VideoStreamController::class, 'signedUrl']);
         Route::delete('/{room}/videos/{video}', [VideoDeletionController::class, 'destroy']);
     });
 
@@ -115,5 +118,25 @@ Route::middleware(['auth:sanctum', EnsureActiveUser::class, 'throttle:api'])->gr
         Route::post('/storage/prune', [AdminDashboardController::class, 'pruneStorageHistory']);
         Route::get('/deletion-jobs', [AdminDashboardController::class, 'deletionJobs']);
         Route::post('/deletion-jobs/{deletionJob}/retry', [AdminDashboardController::class, 'retryDeletionJob']);
+
+        Route::prefix('super')->middleware(EnsureSuperAdmin::class)->group(function (): void {
+            Route::get('/dashboard', [SuperAdminController::class, 'dashboard']);
+            Route::get('/settings', [SuperAdminController::class, 'settings']);
+            Route::patch('/settings', [SuperAdminController::class, 'updateSetting']);
+            Route::get('/settings/history', [SuperAdminController::class, 'settingsHistory']);
+            Route::post('/settings/history/{history}/restore', [SuperAdminController::class, 'restoreSetting']);
+            Route::get('/features', [SuperAdminController::class, 'features']);
+            Route::patch('/features/{key}', [SuperAdminController::class, 'updateFeature']);
+            Route::get('/environment-mode', [SuperAdminController::class, 'environmentMode']);
+            Route::patch('/environment-mode', [SuperAdminController::class, 'updateEnvironmentMode']);
+            Route::get('/storage/health', [SuperAdminController::class, 'storageHealth']);
+            Route::post('/storage/{provider}/test', [SuperAdminController::class, 'testStorageProvider']);
+            Route::get('/storage/migrations', [SuperAdminController::class, 'listStorageMigrations']);
+            Route::post('/storage/migrations/preview', [SuperAdminController::class, 'previewStorageMigration']);
+            Route::post('/storage/migrations/execute', [SuperAdminController::class, 'executeStorageMigration']);
+            Route::get('/queues', [SuperAdminController::class, 'queueStatus']);
+            Route::post('/queues/retry', [SuperAdminController::class, 'retryFailedJobs']);
+            Route::get('/health', [SuperAdminController::class, 'systemHealth']);
+        });
     });
 });

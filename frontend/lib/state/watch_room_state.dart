@@ -13,6 +13,7 @@ class PlaybackStateModel {
     required this.currentPositionSeconds,
     required this.playbackRate,
     required this.version,
+    this.rotationDegrees = 0,
     this.videoId,
     this.youtubeId,
     this.scheduledVideoId,
@@ -26,6 +27,7 @@ class PlaybackStateModel {
   final double positionSeconds;
   final double currentPositionSeconds;
   final double playbackRate;
+  final int rotationDegrees;
   final int version;
   final int? scheduledVideoId;
   final DateTime? scheduledStartAt;
@@ -41,6 +43,7 @@ class PlaybackStateModel {
       currentPositionSeconds:
           (json['current_position_seconds'] as num?)?.toDouble() ?? 0.0,
       playbackRate: (json['playback_rate'] as num?)?.toDouble() ?? 1.0,
+      rotationDegrees: (json['rotation_degrees'] as num?)?.toInt() ?? 0,
       version: (json['version'] as num?)?.toInt() ?? 1,
       scheduledVideoId: (json['scheduled_video_id'] as num?)?.toInt(),
       scheduledStartAt: schedRaw != null ? DateTime.tryParse(schedRaw) : null,
@@ -100,6 +103,7 @@ class WatchRoomState extends ChangeNotifier {
     String command, {
     double? positionSeconds,
     double? playbackRate,
+    int? rotationDegrees,
     int? videoId,
     bool? autoPlay,
   }) async {
@@ -112,6 +116,7 @@ class WatchRoomState extends ChangeNotifier {
           'command': command,
           if (positionSeconds != null) 'position_seconds': positionSeconds,
           if (playbackRate != null) 'playback_rate': playbackRate,
+          if (rotationDegrees != null) 'rotation_degrees': rotationDegrees,
           if (videoId != null) 'video_id': videoId,
           if (autoPlay != null) 'auto_play': autoPlay,
           if (playback != null) 'expected_version': playback!.version,

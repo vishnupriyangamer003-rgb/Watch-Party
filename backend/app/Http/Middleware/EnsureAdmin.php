@@ -12,7 +12,7 @@ class EnsureAdmin
     {
         $user = $request->user();
 
-        if (! $user || $user->role !== 'admin') {
+        if (! $user || ! $user->isAdmin()) {
             return response()->json(['message' => 'Admin access required.'], 403);
         }
 

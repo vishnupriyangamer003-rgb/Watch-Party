@@ -141,4 +141,40 @@ class PlaybackTest extends TestCase
         $this->asToken($ownerToken)->postJson("/api/rooms/{$roomId}/members/{$member->id}/ban")->assertStatus(200);
         $this->asToken($memberToken)->getJson("/api/rooms/{$roomId}/playback")->assertStatus(403);
     }
+
+    public function test_admin_can_rotate_video_and_members_sync(): void
+    {
+        $owner = User::factory()->create();
+        $member = User::factory()->create();
+
+        $ownerToken = $owner->createToken('t')->plainTextToken;
+        $memberToken = $member->createToken('t')->plainTextToken;
+
+        $room = $this->asToken($ownerToken)->postJson('/api/rooms', ['name' => 'Rotate Room'])->json('room');
+        $roomId = $room['id'];
+        $this->asToken($memberToken)->postJson('/api/rooms/join', ['invite_code' => $room['invite_code']])->assertStatus(200);
+
+        // Regular member cannot rotate
+        $this->asToken($memberToken)->postJson("/api/rooms/{$roomId}/playback/command", [
+            'command' => 'set_rotation',
+            'rotation_degrees' => 90,
+        ])->assertStatus(403);
+
+        // Invalid rotation rejected
+        $this->asToken($ownerToken)->postJson("/api/rooms/{$roomId}/playback/command", [
+            'command' => 'set_rotation',
+            'rotation_degrees' => 45,
+        ])->assertStatus(422);
+
+        // Admin rotates to 90 degrees -> member sees it in playback state
+        $this->asToken($ownerToken)->postJson("/api/rooms/{$roomId}/playback/command", [
+            'command' => 'set_rotation',
+            'rotation_degrees' => 90,
+        ])->assertStatus(200)
+            ->assertJsonPath('playback.rotation_degrees', 90);
+
+        $this->asToken($memberToken)->getJson("/api/rooms/{$roomId}/playback")
+            ->assertStatus(200)
+            ->assertJsonPath('playback.rotation_degrees', 90);
+    }
 }

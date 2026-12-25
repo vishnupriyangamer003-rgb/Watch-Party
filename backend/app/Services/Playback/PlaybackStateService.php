@@ -43,6 +43,7 @@ class PlaybackStateService
                     'is_playing' => true,
                     'position_seconds' => 0.0,
                     'playback_rate' => is_array($current) ? (float) ($current['playback_rate'] ?? 1.0) : 1.0,
+                    'rotation_degrees' => is_array($current) ? (int) ($current['rotation_degrees'] ?? 0) : 0,
                     'version' => $version,
                     'updated_by' => $room->owner_id,
                     'updated_at_ms' => $nowMs,
@@ -122,6 +123,18 @@ class PlaybackStateService
                 $next['playback_rate'] = max(0.5, min(2.0, $rate));
                 break;
 
+            case 'set_rotation':
+                if (! isset($payload['rotation_degrees'])) {
+                    throw new InvalidArgumentException('rotation_degrees is required for set_rotation.');
+                }
+                $deg = (int) $payload['rotation_degrees'];
+                if (! in_array($deg, [0, 90, 180, 270], true)) {
+                    throw new InvalidArgumentException('rotation_degrees must be 0, 90, 180, or 270.');
+                }
+                $next['position_seconds'] = $computedPos;
+                $next['rotation_degrees'] = $deg;
+                break;
+
             case 'change_video':
                 $videoId = isset($payload['video_id']) ? (int) $payload['video_id'] : null;
                 $next['video_id'] = $videoId;
@@ -183,6 +196,7 @@ class PlaybackStateService
             'is_playing' => false,
             'position_seconds' => 0.0,
             'playback_rate' => 1.0,
+            'rotation_degrees' => 0,
             'version' => 1,
             'updated_by' => $room->owner_id,
             'updated_at_ms' => $nowMs,
@@ -196,6 +210,7 @@ class PlaybackStateService
     private function withComputedPosition(array $state, int $nowMs, ?WatchRoom $room = null): array
     {
         return array_merge($state, [
+            'rotation_degrees' => (int) ($state['rotation_degrees'] ?? 0),
             'current_position_seconds' => $this->computePosition($state, $nowMs),
             'server_time_ms' => $nowMs,
             'scheduled_video_id' => $room?->scheduled_video_id,

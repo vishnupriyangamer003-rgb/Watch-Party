@@ -67,4 +67,14 @@ class User extends Authenticatable
         return $this->last_seen_at !== null
             && $this->last_seen_at->greaterThan(now()->subMinutes(5));
     }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === 'super_admin';
+    }
+
+    public function isAdmin(): bool
+    {
+        return in_array($this->role, ['super_admin', 'admin'], true);
+    }
 }

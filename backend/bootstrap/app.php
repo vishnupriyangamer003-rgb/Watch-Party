@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnforceFeatureFlag;
+use App\Http\Middleware\EnforceMaintenanceMode;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\VerifySignedAppRequest;
 use Illuminate\Foundation\Application;
@@ -16,8 +18,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
+        $middleware->alias([
+            'feature' => EnforceFeatureFlag::class,
+        ]);
         $middleware->api(prepend: [
             VerifySignedAppRequest::class,
+            EnforceMaintenanceMode::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

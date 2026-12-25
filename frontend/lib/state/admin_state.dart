@@ -95,6 +95,8 @@ class AdminState extends ChangeNotifier {
   List<AdminRoomItem> rooms = [];
   List<AuditLogItem> auditLogs = [];
   List<StorageProviderItem> storageProviders = [];
+  String? appMode;
+  List<Map<String, dynamic>> features = [];
   bool isLoading = false;
   String? errorMessage;
 
@@ -142,7 +144,49 @@ class AdminState extends ChangeNotifier {
       storageProviders = (sData['storage_providers'] as List<dynamic>? ?? [])
           .map((e) => StorageProviderItem.fromJson(e as Map<String, dynamic>))
           .toList();
+
+      if (auth.user?.role == 'super_admin') {
+        final envData = await auth.api.request(
+          method: 'GET',
+          path: '/api/admin/super/environment-mode',
+          token: auth.token,
+        );
+        appMode = envData['app_mode'] as String?;
+
+        final featData = await auth.api.request(
+          method: 'GET',
+          path: '/api/admin/super/features',
+          token: auth.token,
+        );
+        features = (featData['features'] as List<dynamic>? ?? [])
+            .map((e) => e as Map<String, dynamic>)
+            .toList();
+      }
     });
+  }
+
+  Future<void> setEnvironmentMode(String mode, {bool confirmed = false}) async {
+    await _run(() async {
+      final data = await auth.api.request(
+        method: 'PATCH',
+        path: '/api/admin/super/environment-mode',
+        token: auth.token,
+        body: {'mode': mode, 'confirmed': confirmed},
+      );
+      appMode = data['app_mode'] as String?;
+    });
+  }
+
+  Future<void> toggleFeature(String key, bool isEnabled) async {
+    await _run(() async {
+      await auth.api.request(
+        method: 'PATCH',
+        path: '/api/admin/super/features/$key',
+        token: auth.token,
+        body: {'is_enabled': isEnabled},
+      );
+    });
+    await loadAll();
   }
 
   Future<void> toggleStorageProvider(

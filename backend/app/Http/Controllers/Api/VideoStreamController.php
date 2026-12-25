@@ -7,6 +7,7 @@ use App\Models\RoomMember;
 use App\Models\User;
 use App\Models\Video;
 use App\Models\WatchRoom;
+use App\Services\Storage\CloudflareR2Storage;
 use App\Services\Storage\StorageException;
 use App\Services\Storage\StorageFactory;
 use Illuminate\Http\JsonResponse;
@@ -58,6 +59,44 @@ class VideoStreamController extends Controller
         ], $result['headers'] ?? []);
 
         return response()->stream($result['stream'], $status, $headers);
+    }
+
+    public function signedUrl(Request $request, WatchRoom $room, Video $video): JsonResponse
+    {
+        $user = $request->user();
+        if (! $this->activeMembership($room, $user)) {
+            return response()->json(['message' => 'Forbidden.'], 403);
+        }
+
+        if ($room->status !== 'active' || $video->room_id !== $room->id || $video->deleted_at !== null) {
+            return response()->json(['message' => 'Video not available.'], 410);
+        }
+
+        $storageFile = $video->processedFile ?? $video->originalFile;
+        if (! $storageFile || $storageFile->deletion_state === 'deleted') {
+            return response()->json(['message' => 'Video file not available.'], 404);
+        }
+
+        try {
+            $provider = $this->storageFactory->provider($storageFile->provider);
+            if ($provider instanceof CloudflareR2Storage) {
+                $ttl = (int) config('watchparty.signed_url_ttl_seconds', 1800);
+
+                return response()->json([
+                    'provider' => 'r2',
+                    'signed_url' => $provider->createPresignedDownloadUrl($storageFile->provider_file_id, $ttl),
+                    'expires_in_seconds' => $ttl,
+                ]);
+            }
+        } catch (StorageException $e) {
+            return response()->json(['message' => $e->getMessage()], 503);
+        }
+
+        return response()->json([
+            'provider' => $storageFile->provider,
+            'signed_url' => url("/api/rooms/{$room->id}/videos/{$video->id}/stream"),
+            'expires_in_seconds' => null,
+        ]);
     }
 
     private function activeMembership(WatchRoom $room, User $user): ?RoomMember

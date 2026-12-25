@@ -44,8 +44,8 @@ class AdminDashboardController extends Controller
                 'unread_total' => AppNotification::where('is_read', false)->count(),
             ],
             'storage' => [
-                'backend' => 'terabox',
-                'status' => 'awaiting_phase_2_gate',
+                'backend' => config('watchparty.storage_backend'),
+                'status' => 'configured',
                 'history_cap_bytes' => (int) config('watchparty.video_history_cap_bytes', 10737418240),
                 'history_used_bytes' => app(VideoRetentionService::class)->totalHistoryBytes(),
                 'providers' => StorageProviderSetting::orderBy('id')->get()->map(
@@ -65,9 +65,10 @@ class AdminDashboardController extends Controller
         $query = User::with('profile')->orderByDesc('id');
 
         if ($q = $request->query('q')) {
-            $query->where(function ($sub) use ($q): void {
-                $sub->where('username', 'like', "%{$q}%")
-                    ->orWhere('email', 'like', "%{$q}%");
+            $pattern = '%'.strtolower($q).'%';
+            $query->where(function ($sub) use ($pattern): void {
+                $sub->whereRaw('LOWER(username) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(email) LIKE ?', [$pattern]);
             });
         }
 

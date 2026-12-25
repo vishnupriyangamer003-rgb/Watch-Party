@@ -79,7 +79,7 @@ class _DashboardShellState extends State<DashboardShell> {
                     child: Text('Watch Party', style: Theme.of(context).textTheme.titleLarge),
                   ),
                   const ThemeToggleButton(),
-                  if (user?.role == 'admin')
+                  if (user?.role == 'admin' || user?.role == 'super_admin')
                     IconButton(
                       key: const Key('admin_dashboard_btn'),
                       tooltip: 'Admin Dashboard',

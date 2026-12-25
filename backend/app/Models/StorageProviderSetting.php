@@ -11,7 +11,7 @@ class StorageProviderSetting extends Model
 {
     use HasFactory;
 
-    public const PROVIDERS = ['terabox', 'google_drive'];
+    public const PROVIDERS = ['r2', 'local', 'google_drive', 'terabox'];
 
     protected $fillable = [
         'provider',

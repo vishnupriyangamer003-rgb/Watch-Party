@@ -20,4 +20,5 @@ return [
     'api_signature_required' => (bool) env('API_SIGNATURE_REQUIRED', true),
     'api_signing_secret' => (string) env('API_SIGNING_SECRET', ''),
     'api_signature_window_seconds' => (int) env('API_SIGNATURE_WINDOW_SECONDS', 60),
+    'signed_url_ttl_seconds' => (int) env('SIGNED_URL_TTL_SECONDS', 1800),
 ];

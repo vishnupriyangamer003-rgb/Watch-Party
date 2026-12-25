@@ -50,6 +50,13 @@ class NotificationService
             'created_at' => $notification->created_at?->toIso8601String(),
         ]));
 
+        app(FirebaseMessagingService::class)->sendToUser(
+            $recipient,
+            $title,
+            $body ?? '',
+            $sanitizedPayload
+        );
+
         return $notification;
     }
 

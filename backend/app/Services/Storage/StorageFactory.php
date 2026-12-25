@@ -12,6 +12,19 @@ class StorageFactory
             return new LocalStorage((string) config('watchparty.storage_local_root'));
         }
 
+        if ($name === 'r2') {
+            $setting = StorageProviderSetting::where('provider', 'r2')->first();
+            $creds = $setting && $setting->hasCredentials()
+                ? $setting->getDecryptedCredentials()
+                : [];
+            $r2 = new CloudflareR2Storage($creds);
+            if ($setting && ! $setting->is_enabled && ! $r2->isConfigured()) {
+                throw new StorageException("Storage provider 'r2' is disabled.");
+            }
+
+            return $r2;
+        }
+
         $setting = StorageProviderSetting::where('provider', $name)->first();
 
         if (! $setting || ! $setting->is_enabled) {
@@ -25,6 +38,10 @@ class StorageFactory
     {
         if (config('watchparty.storage_backend') === 'local') {
             return new LocalStorage((string) config('watchparty.storage_local_root'));
+        }
+
+        if (config('watchparty.storage_backend') === 'r2') {
+            return $this->provider('r2');
         }
 
         $setting = StorageProviderSetting::where('is_enabled', true)
@@ -43,6 +60,8 @@ class StorageFactory
         $credentials = $setting->getDecryptedCredentials();
 
         return match ($setting->provider) {
+            'r2' => new CloudflareR2Storage($credentials),
+            'local' => new LocalStorage((string) config('watchparty.storage_local_root')),
             'terabox' => new TeraBoxStorage($credentials),
             'google_drive' => new GoogleDriveStorage($credentials),
             default => throw new StorageException("Unknown storage provider: {$setting->provider}"),

@@ -36,6 +36,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   VideoPlayerController? _videoController;
   int? _activeVideoId;
   bool _isInitializingPlayer = false;
+  bool _isFullScreen = false;
   String? _playerError;
   DateTime? _scheduledStartAt;
   Timer? _countdownTimer;
@@ -66,6 +67,9 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
   @override
   void dispose() {
+    if (_isFullScreen) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     _countdownTimer?.cancel();
     _watchState.removeListener(_onPlaybackChanged);
     _videoController?.dispose();
@@ -232,6 +236,15 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     }
   }
 
+  void _toggleFullScreen() {
+    setState(() {
+      _isFullScreen = !_isFullScreen;
+    });
+    SystemChrome.setEnabledSystemUIMode(
+      _isFullScreen ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
+  }
+
   String _formatDuration(double seconds) {
     final total = seconds.round().clamp(0, 864000);
     final hrs = total ~/ 3600;
@@ -275,6 +288,141 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                 ? controller.value.duration.inMilliseconds / 1000.0
                 : 0.0;
             final currentPos = playback?.currentPositionSeconds ?? 0.0;
+            final rotationDegrees = playback?.rotationDegrees ?? 0;
+            final quarterTurns = (rotationDegrees ~/ 90) % 4;
+
+            if (_isFullScreen) {
+              return Container(
+                color: Colors.black,
+                child: SafeArea(
+                  child: Stack(
+                    children: [
+                      Center(
+                        child: isPlayerReady
+                            ? RotatedBox(
+                                quarterTurns: quarterTurns,
+                                child: AspectRatio(
+                                  aspectRatio: controller.value.aspectRatio,
+                                  child: VideoPlayer(controller),
+                                ),
+                              )
+                            : Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    (playback?.isPlaying ?? false)
+                                        ? Icons.pause_circle_outline_rounded
+                                        : Icons.play_circle_outline_rounded,
+                                    size: 56,
+                                    color: WpColors.accent,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    _playerError ??
+                                        (playback?.videoId != null
+                                            ? 'Streaming Video #${playback!.videoId}'
+                                            : 'No video uploaded yet'),
+                                    style: const TextStyle(color: Colors.white),
+                                  ),
+                                ],
+                              ),
+                      ),
+                      Positioned(
+                        top: 12,
+                        right: 12,
+                        child: GlassButton(
+                          key: const Key('playback_halfscreen_btn'),
+                          label: 'Half',
+                          icon: Icons.fullscreen_exit_rounded,
+                          isPrimary: false,
+                          onPressed: _toggleFullScreen,
+                        ),
+                      ),
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (isPlayerReady)
+                                Row(
+                                  children: [
+                                    Text(
+                                      _formatDuration(currentPos),
+                                      style: const TextStyle(color: Colors.white70),
+                                    ),
+                                    Expanded(
+                                      child: Slider(
+                                        value: currentPos.clamp(
+                                          0.0,
+                                          durationSeconds > 0 ? durationSeconds : 1.0,
+                                        ),
+                                        max: durationSeconds > 0 ? durationSeconds : 1.0,
+                                        onChanged: canControl
+                                            ? (val) => _watchState.sendCommand(
+                                                  widget.roomId,
+                                                  'seek',
+                                                  positionSeconds: val,
+                                                )
+                                            : null,
+                                      ),
+                                    ),
+                                    Text(
+                                      _formatDuration(durationSeconds),
+                                      style: const TextStyle(color: Colors.white70),
+                                    ),
+                                  ],
+                                ),
+                              if (canControl)
+                                Wrap(
+                                  spacing: 8,
+                                  alignment: WrapAlignment.center,
+                                  children: [
+                                    GlassButton(
+                                      label: (playback?.isPlaying ?? false)
+                                          ? 'Pause'
+                                          : 'Play',
+                                      icon: (playback?.isPlaying ?? false)
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                      onPressed: () => _watchState.sendCommand(
+                                        widget.roomId,
+                                        (playback?.isPlaying ?? false)
+                                            ? 'pause'
+                                            : 'play',
+                                      ),
+                                    ),
+                                    GlassButton(
+                                      label: 'Rotate $rotationDegrees°',
+                                      icon: Icons.rotate_right_rounded,
+                                      isPrimary: false,
+                                      onPressed: () => _watchState.sendCommand(
+                                        widget.roomId,
+                                        'set_rotation',
+                                        rotationDegrees: (rotationDegrees + 90) % 360,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
 
             return Column(
               children: [
@@ -365,49 +513,72 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                     color: WpColors.glassBorder,
                                   ),
                                 ),
-                                child: isPlayerReady
-                                    ? Center(
-                                        child: AspectRatio(
-                                          aspectRatio:
-                                              controller.value.aspectRatio,
-                                          child: VideoPlayer(controller),
-                                        ),
-                                      )
-                                    : Center(
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              (playback?.isPlaying ?? false)
-                                                  ? Icons.pause_circle_outline_rounded
-                                                  : Icons.play_circle_outline_rounded,
-                                              size: 46,
-                                              color: WpColors.accent,
-                                            ),
-                                            const SizedBox(height: 8),
-                                            Text(
-                                              _playerError != null
-                                                  ? _playerError!
-                                                  : playback?.videoId != null
-                                                      ? 'Streaming Video #${playback!.videoId} (Audio On)'
-                                                      : 'No video uploaded yet',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w600,
+                                child: Stack(
+                                  children: [
+                                    isPlayerReady
+                                        ? Center(
+                                            child: RotatedBox(
+                                              quarterTurns: quarterTurns,
+                                              child: AspectRatio(
+                                                aspectRatio:
+                                                    controller.value.aspectRatio,
+                                                child: VideoPlayer(controller),
                                               ),
                                             ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              playback == null
-                                                  ? 'Syncing...'
-                                                  : '${playback.isPlaying ? "Playing" : "Paused"} · '
-                                                      '${_formatDuration(currentPos)}',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall,
+                                          )
+                                        : Center(
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  (playback?.isPlaying ?? false)
+                                                      ? Icons.pause_circle_outline_rounded
+                                                      : Icons.play_circle_outline_rounded,
+                                                  size: 46,
+                                                  color: WpColors.accent,
+                                                ),
+                                                const SizedBox(height: 8),
+                                                Text(
+                                                  _playerError != null
+                                                      ? _playerError!
+                                                      : playback?.videoId != null
+                                                          ? 'Streaming Video #${playback!.videoId} (Audio On)'
+                                                          : 'No video uploaded yet',
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  playback == null
+                                                      ? 'Syncing...'
+                                                      : '${playback.isPlaying ? "Playing" : "Paused"} · '
+                                                          '${_formatDuration(currentPos)}',
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .bodySmall,
+                                                ),
+                                              ],
                                             ),
-                                          ],
+                                          ),
+                                    Positioned(
+                                      top: 8,
+                                      right: 8,
+                                      child: IconButton(
+                                        key: const Key('playback_fullscreen_icon_btn'),
+                                        tooltip: 'Full screen',
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: Colors.black45,
                                         ),
+                                        icon: const Icon(
+                                          Icons.fullscreen_rounded,
+                                          color: Colors.white,
+                                        ),
+                                        onPressed: _toggleFullScreen,
                                       ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                             if (isPlayerReady) ...[
@@ -511,9 +682,36 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                       positionSeconds: currentPos + 600,
                                     ),
                                   ),
+                                  GlassButton(
+                                    key: const Key('playback_rotate_btn'),
+                                    label: 'Rotate $rotationDegrees°',
+                                    icon: Icons.rotate_right_rounded,
+                                    isPrimary: false,
+                                    onPressed: () => _watchState.sendCommand(
+                                      widget.roomId,
+                                      'set_rotation',
+                                      rotationDegrees:
+                                          (rotationDegrees + 90) % 360,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ],
+                            const SizedBox(height: 10),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                GlassButton(
+                                  key: const Key('playback_fullscreen_btn'),
+                                  label: _isFullScreen ? 'Half' : 'Full',
+                                  icon: _isFullScreen
+                                      ? Icons.fullscreen_exit_rounded
+                                      : Icons.fullscreen_rounded,
+                                  isPrimary: false,
+                                  onPressed: _toggleFullScreen,
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                       ),

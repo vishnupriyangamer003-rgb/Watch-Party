@@ -212,6 +212,58 @@ class _AdminScreenState extends State<AdminScreen> {
                           ],
                         ),
                       ),
+                      if (state.auth.user?.role == 'super_admin') ...[
+                        const SizedBox(height: 16),
+                        GlassCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Environment Mode (${state.appMode ?? 'local_testing'})',
+                                  style: Theme.of(context).textTheme.titleLarge),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final m in const [
+                                    'local_testing',
+                                    'live_production',
+                                    'maintenance',
+                                  ])
+                                    GlassButton(
+                                      label: m,
+                                      isPrimary: state.appMode == m,
+                                      onPressed: () => state.setEnvironmentMode(
+                                        m,
+                                        confirmed: m == 'live_production',
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        GlassCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Feature Flags (${state.features.length})',
+                                  style: Theme.of(context).textTheme.titleLarge),
+                              const SizedBox(height: 8),
+                              for (final f in state.features)
+                                SwitchListTile(
+                                  dense: true,
+                                  title: Text((f['name'] as String?) ?? (f['key'] as String)),
+                                  subtitle: Text((f['description'] as String?) ?? ''),
+                                  value: (f['is_enabled'] as bool?) ?? true,
+                                  onChanged: (val) =>
+                                      state.toggleFeature(f['key'] as String, val),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

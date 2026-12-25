@@ -281,9 +281,10 @@ class FriendController extends Controller
             ->where('is_active', true)
             ->whereNotIn('id', $blockedIds)
             ->where(function ($q) use ($term): void {
-                $q->where('username', 'like', "%{$term}%")
-                    ->orWhereHas('profile', function ($pq) use ($term): void {
-                        $pq->where('display_name', 'like', "%{$term}%");
+                $pattern = '%'.strtolower($term).'%';
+                $q->whereRaw('LOWER(username) LIKE ?', [$pattern])
+                    ->orWhereHas('profile', function ($pq) use ($pattern): void {
+                        $pq->whereRaw('LOWER(display_name) LIKE ?', [$pattern]);
                     });
             })
             ->limit(20)
