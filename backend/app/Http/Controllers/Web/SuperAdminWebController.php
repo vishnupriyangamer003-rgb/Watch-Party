@@ -15,9 +15,11 @@ use App\Services\Config\StorageHealthService;
 use App\Services\Config\SystemSettingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 use Throwable;
 
@@ -105,8 +107,57 @@ class SuperAdminWebController extends Controller
             'storageProviders' => $this->storageHealth->providersStatus(),
             'features' => array_values($this->flags->all()),
             'settings' => array_values($this->settings->all()),
+            'recentUsers' => User::orderByDesc('id')->limit(15)->get(),
+            'activeRooms' => WatchRoom::where('status', 'active')->orderByDesc('id')->limit(15)->get(),
+            'pendingJobs' => Schema::hasTable('jobs') ? DB::table('jobs')->count() : 0,
+            'failedJobs' => Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->count() : 0,
             'auditLogs' => AuditLog::with('actor:id,username')->orderByDesc('id')->limit(15)->get(),
         ]);
+    }
+
+    public function toggleUserStatus(Request $request, User $user): RedirectResponse
+    {
+        if (! Auth::check() || ! Auth::user()?->isSuperAdmin()) {
+            return redirect()->route('super-admin.login');
+        }
+
+        if ($user->id === Auth::id()) {
+            return redirect()->route('super-admin.dashboard')->with('status', 'Cannot deactivate your own Super Admin account.');
+        }
+
+        $next = ! $user->is_active;
+        $user->update(['is_active' => $next]);
+        if (! $next) {
+            $user->tokens()->delete();
+        }
+
+        $this->audit->log(Auth::user(), $next ? 'user.activated' : 'user.deactivated', 'user', $user->id, ['is_active' => $next], $request);
+
+        return redirect()->route('super-admin.dashboard')->with('status', "User '{$user->username}' ".($next ? 'activated' : 'deactivated').'.');
+    }
+
+    public function closeRoom(Request $request, WatchRoom $room): RedirectResponse
+    {
+        if (! Auth::check() || ! Auth::user()?->isSuperAdmin()) {
+            return redirect()->route('super-admin.login');
+        }
+
+        $room->update(['status' => 'closed']);
+        $this->audit->log(Auth::user(), 'room.closed', 'watch_room', $room->id, [], $request);
+
+        return redirect()->route('super-admin.dashboard')->with('status', "Room '{$room->name}' closed.");
+    }
+
+    public function retryQueues(Request $request): RedirectResponse
+    {
+        if (! Auth::check() || ! Auth::user()?->isSuperAdmin()) {
+            return redirect()->route('super-admin.login');
+        }
+
+        Artisan::call('queue:retry', ['id' => ['all']]);
+        $this->audit->log(Auth::user(), 'queues.retried', 'system', null, [], $request);
+
+        return redirect()->route('super-admin.dashboard')->with('status', 'Queued failed jobs for retry.');
     }
 
     public function updateEnvironmentMode(Request $request): RedirectResponse

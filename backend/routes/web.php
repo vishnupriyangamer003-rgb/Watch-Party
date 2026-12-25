@@ -26,4 +26,7 @@ Route::prefix('super-admin')->group(function (): void {
     Route::post('/environment-mode', [SuperAdminWebController::class, 'updateEnvironmentMode'])->name('super-admin.env-mode');
     Route::post('/features/{key}', [SuperAdminWebController::class, 'toggleFeature'])->name('super-admin.feature');
     Route::post('/settings', [SuperAdminWebController::class, 'updateSetting'])->name('super-admin.setting');
+    Route::post('/users/{user}/toggle-status', [SuperAdminWebController::class, 'toggleUserStatus'])->name('super-admin.user-toggle');
+    Route::post('/rooms/{room}/close', [SuperAdminWebController::class, 'closeRoom'])->name('super-admin.room-close');
+    Route::post('/queues/retry', [SuperAdminWebController::class, 'retryQueues'])->name('super-admin.queues-retry');
 });
