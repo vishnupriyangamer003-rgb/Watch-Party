@@ -221,7 +221,7 @@ class BackblazeB2Storage implements StorageProviderInterface
             'headers' => $headers,
             'stream' => function () use ($body): void {
                 while (! $body->eof()) {
-                    echo $body->read(65536);
+                    echo $body->read(131072);
                     flush();
                 }
                 $body->close();

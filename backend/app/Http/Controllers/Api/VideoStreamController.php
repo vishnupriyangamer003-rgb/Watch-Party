@@ -13,6 +13,7 @@ use App\Services\Storage\StorageException;
 use App\Services\Storage\StorageFactory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class VideoStreamController extends Controller
@@ -57,6 +58,7 @@ class VideoStreamController extends Controller
         $headers = array_merge([
             'Accept-Ranges' => 'bytes',
             'Cache-Control' => 'private, no-store',
+            'X-Accel-Buffering' => 'no',
         ], $result['headers'] ?? []);
 
         return response()->stream($result['stream'], $status, $headers);
@@ -82,10 +84,16 @@ class VideoStreamController extends Controller
             $provider = $this->storageFactory->provider($storageFile->provider);
             if ($provider instanceof CloudflareR2Storage || $provider instanceof BackblazeB2Storage) {
                 $ttl = (int) config('watchparty.signed_url_ttl_seconds', 1800);
+                $cacheTtl = max(60, $ttl - 120);
+                $signedUrl = Cache::remember(
+                    "stream_url:{$storageFile->id}:{$provider->providerName()}",
+                    $cacheTtl,
+                    fn (): string => $provider->createPresignedDownloadUrl($storageFile->provider_file_id, $ttl)
+                );
 
                 return response()->json([
                     'provider' => $provider->providerName(),
-                    'signed_url' => $provider->createPresignedDownloadUrl($storageFile->provider_file_id, $ttl),
+                    'signed_url' => $signedUrl,
                     'expires_in_seconds' => $ttl,
                 ]);
             }
