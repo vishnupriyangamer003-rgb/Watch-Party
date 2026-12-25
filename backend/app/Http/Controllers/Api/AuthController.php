@@ -104,12 +104,15 @@ class AuthController extends Controller
     public function login(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'email' => ['required', 'string', 'email'],
+            'email' => ['required', 'string'],
             'password' => ['required', 'string'],
             'device_name' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $user = User::where('email', strtolower($validated['email']))->first();
+        $identifier = trim($validated['email']);
+        $user = User::where('email', strtolower($identifier))
+            ->orWhere('username', $identifier)
+            ->first();
 
         if (! $user || ! Hash::check($validated['password'], $user->password)) {
             return response()->json([

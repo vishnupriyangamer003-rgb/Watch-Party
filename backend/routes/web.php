@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\GoogleDriveOAuthController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\Web\SuperAdminWebController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -16,3 +17,13 @@ Route::get('/health/live', [HealthController::class, 'liveness'])->name('health.
 Route::get('/google/connect', [GoogleDriveOAuthController::class, 'connect'])
     ->middleware(app()->isLocal() ? [] : ['signed'])
     ->name('google.connect');
+
+Route::prefix('super-admin')->group(function (): void {
+    Route::get('/login', [SuperAdminWebController::class, 'showLogin'])->name('super-admin.login');
+    Route::post('/login', [SuperAdminWebController::class, 'login'])->middleware('throttle:10,1')->name('super-admin.login.submit');
+    Route::post('/logout', [SuperAdminWebController::class, 'logout'])->name('super-admin.logout');
+    Route::get('/', [SuperAdminWebController::class, 'dashboard'])->name('super-admin.dashboard');
+    Route::post('/environment-mode', [SuperAdminWebController::class, 'updateEnvironmentMode'])->name('super-admin.env-mode');
+    Route::post('/features/{key}', [SuperAdminWebController::class, 'toggleFeature'])->name('super-admin.feature');
+    Route::post('/settings', [SuperAdminWebController::class, 'updateSetting'])->name('super-admin.setting');
+});
