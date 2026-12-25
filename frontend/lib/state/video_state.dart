@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 
 import '../services/api_client.dart';
@@ -40,6 +42,7 @@ class VideoState extends ChangeNotifier {
   List<VideoItem> videos = [];
   bool isLoading = false;
   bool isUploading = false;
+  double uploadProgress = 0.0;
   String? errorMessage;
   String? statusNotice;
 
@@ -66,13 +69,82 @@ class VideoState extends ChangeNotifier {
     DateTime? scheduledStartAt,
   }) async {
     isUploading = true;
+    uploadProgress = 0.0;
     errorMessage = null;
     statusNotice = null;
     notifyListeners();
 
-    Map<String, dynamic>? result;
     try {
-      result = await auth.api.uploadMultipart(
+      final ext = filename.split('.').last.toLowerCase();
+      final mimeType = switch (ext) {
+        'webm' => 'video/webm',
+        'mkv' => 'video/x-matroska',
+        'mov' => 'video/quicktime',
+        _ => 'video/mp4',
+      };
+      final effectiveTitle = (title != null && title.trim().isNotEmpty)
+          ? title.trim()
+          : filename.replaceAll(RegExp(r'\.[^.]+$'), '');
+
+      final sizeBytes = bytes?.length ??
+          ((filePath != null && filePath.isNotEmpty)
+              ? await File(filePath).length()
+              : 0);
+
+      // Try R2 direct presigned upload first when size is known.
+      if (sizeBytes > 0) {
+        try {
+          final initResp = await auth.api.request(
+            method: 'POST',
+            path: '/api/rooms/$roomId/videos/upload/init',
+            token: auth.token,
+            body: {
+              'title': effectiveTitle,
+              'filename': filename,
+              'mime_type': mimeType,
+              'size_bytes': sizeBytes,
+            },
+          );
+          final uploadInfo = initResp['upload'] as Map<String, dynamic>?;
+          final videoInfo = initResp['video'] as Map<String, dynamic>?;
+          if (uploadInfo?['provider'] == 'r2' &&
+              uploadInfo?['upload_url'] is String &&
+              videoInfo?['id'] != null) {
+            final storagePath = uploadInfo!['storage_path'] as String;
+            await auth.api.uploadToPresignedUrl(
+              uploadUrl: uploadInfo['upload_url'] as String,
+              contentType: mimeType,
+              bytes: bytes,
+              filePath: filePath,
+              onProgress: (p) {
+                uploadProgress = p;
+                notifyListeners();
+              },
+            );
+            final completeResp = await auth.api.request(
+              method: 'POST',
+              path: '/api/rooms/$roomId/videos/${videoInfo!['id']}/upload/complete',
+              token: auth.token,
+              body: {
+                'provider_file_id': storagePath,
+                'storage_path': storagePath,
+                'auto_play': autoPlay,
+                if (scheduledStartAt != null)
+                  'scheduled_start_at': scheduledStartAt.toUtc().toIso8601String(),
+              },
+            );
+            statusNotice = scheduledStartAt != null
+                ? 'Video uploaded to R2 & scheduled!'
+                : 'Video uploaded to R2 & streaming!';
+            await loadVideos(roomId);
+            return completeResp;
+          }
+        } catch (_) {
+          // Fall back to direct backend multipart upload for Local/Drive.
+        }
+      }
+
+      final result = await auth.api.uploadMultipart(
         path: '/api/rooms/$roomId/videos/upload',
         fieldName: 'video',
         filename: filename,
@@ -99,6 +171,7 @@ class VideoState extends ChangeNotifier {
       return null;
     } finally {
       isUploading = false;
+      uploadProgress = 0.0;
       notifyListeners();
     }
   }

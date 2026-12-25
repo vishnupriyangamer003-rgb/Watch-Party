@@ -179,4 +179,47 @@ class ApiClient {
 
     return data;
   }
+
+  Future<void> uploadToPresignedUrl({
+    required String uploadUrl,
+    required String contentType,
+    List<int>? bytes,
+    String? filePath,
+    void Function(double progress)? onProgress,
+  }) async {
+    final uri = Uri.parse(uploadUrl);
+    final client = HttpClient();
+    try {
+      final req = await client.putUrl(uri);
+      req.headers.set(HttpHeaders.contentTypeHeader, contentType);
+
+      if (filePath != null && filePath.isNotEmpty) {
+        final file = File(filePath);
+        final total = await file.length();
+        req.contentLength = total;
+        var sent = 0;
+        await for (final chunk in file.openRead()) {
+          req.add(chunk);
+          sent += chunk.length;
+          if (onProgress != null && total > 0) {
+            onProgress((sent / total).clamp(0.0, 1.0));
+          }
+        }
+      } else if (bytes != null) {
+        req.contentLength = bytes.length;
+        req.add(bytes);
+        onProgress?.call(1.0);
+      } else {
+        throw ApiException(400, 'No video file selected.');
+      }
+
+      final resp = await req.close();
+      await resp.drain<void>();
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        throw ApiException(resp.statusCode, 'Direct R2 upload failed (${resp.statusCode})');
+      }
+    } finally {
+      client.close(force: true);
+    }
+  }
 }

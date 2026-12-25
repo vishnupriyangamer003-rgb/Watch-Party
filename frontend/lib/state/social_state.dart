@@ -302,6 +302,18 @@ class SocialState extends ChangeNotifier {
     await loadRoomDetails(roomId);
   }
 
+  Future<void> updateMemberRole(int roomId, int userId, String role) async {
+    await _run(() async {
+      await auth.api.request(
+        method: 'PATCH',
+        path: '/api/rooms/$roomId/members/$userId/role',
+        token: auth.token,
+        body: {'role': role},
+      );
+    });
+    await loadRoomDetails(roomId);
+  }
+
   Future<bool> _run(Future<void> Function() action) async {
     isLoading = true;
     errorMessage = null;

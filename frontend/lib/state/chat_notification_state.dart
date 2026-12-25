@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../services/api_client.dart';
@@ -96,6 +98,35 @@ class ChatState extends ChangeNotifier {
   List<ChatMessageModel> messages = [];
   bool isLoading = false;
   String? errorMessage;
+  Timer? _chatTimer;
+
+  void startChatPolling(int roomId) {
+    _chatTimer?.cancel();
+    _chatTimer = Timer.periodic(const Duration(seconds: 4), (_) async {
+      try {
+        final data = await auth.api.request(
+          method: 'GET',
+          path: '/api/rooms/$roomId/chat',
+          token: auth.token,
+        );
+        messages = (data['messages'] as List<dynamic>? ?? [])
+            .map((e) => ChatMessageModel.fromJson(e as Map<String, dynamic>))
+            .toList();
+        notifyListeners();
+      } catch (_) {}
+    });
+  }
+
+  void stopChatPolling() {
+    _chatTimer?.cancel();
+    _chatTimer = null;
+  }
+
+  @override
+  void dispose() {
+    stopChatPolling();
+    super.dispose();
+  }
 
   Future<void> loadMessages(int roomId) async {
     await _run(() async {
