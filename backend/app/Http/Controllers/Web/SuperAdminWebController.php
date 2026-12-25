@@ -17,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -158,6 +159,19 @@ class SuperAdminWebController extends Controller
         $this->audit->log(Auth::user(), 'queues.retried', 'system', null, [], $request);
 
         return redirect()->route('super-admin.dashboard')->with('status', 'Queued failed jobs for retry.');
+    }
+
+    public function clearCache(Request $request): RedirectResponse
+    {
+        if (! Auth::check() || ! Auth::user()?->isSuperAdmin()) {
+            return redirect()->route('super-admin.login');
+        }
+
+        Artisan::call('optimize:clear');
+        Cache::flush();
+        $this->audit->log(Auth::user(), 'system.cache_cleared', 'system', null, [], $request);
+
+        return redirect()->route('super-admin.dashboard')->with('status', 'Application cache, config, routes, and views cleared.');
     }
 
     public function updateEnvironmentMode(Request $request): RedirectResponse

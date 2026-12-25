@@ -151,10 +151,16 @@
                 <span class="pill {{ $dbOk ? 'ok' : 'danger' }}">DB: {{ $dbOk ? 'Connected' : 'Error' }}</span>
             </div>
         </div>
-        <form method="POST" action="{{ route('super-admin.logout') }}">
-            @csrf
-            <button class="btn danger" type="submit">Sign Out</button>
-        </form>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <form method="POST" action="{{ route('super-admin.cache-clear') }}">
+                @csrf
+                <button class="btn" type="submit">Clear Cache</button>
+            </form>
+            <form method="POST" action="{{ route('super-admin.logout') }}">
+                @csrf
+                <button class="btn danger" type="submit">Sign Out</button>
+            </form>
+        </div>
     </div>
 
     @if (session('status'))

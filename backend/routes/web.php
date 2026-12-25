@@ -32,4 +32,5 @@ Route::prefix('super-admin')->group(function (): void {
     Route::post('/users/{user}/toggle-status', [SuperAdminWebController::class, 'toggleUserStatus'])->name('super-admin.user-toggle');
     Route::post('/rooms/{room}/close', [SuperAdminWebController::class, 'closeRoom'])->name('super-admin.room-close');
     Route::post('/queues/retry', [SuperAdminWebController::class, 'retryQueues'])->name('super-admin.queues-retry');
+    Route::post('/cache/clear', [SuperAdminWebController::class, 'clearCache'])->name('super-admin.cache-clear');
 });
