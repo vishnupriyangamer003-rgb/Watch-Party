@@ -62,43 +62,88 @@ class AuthController extends Controller
     public function quickEnter(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:100'],
+            'username' => ['required', 'string', 'min:3', 'max:50', 'regex:/^[A-Za-z0-9_.-]+$/'],
+            'pin' => ['required', 'string', 'regex:/^\d{4}$/'],
         ]);
 
-        $displayName = trim($validated['name']);
-        $slug = Str::slug($displayName, '_');
-        if (strlen($slug) < 2) {
-            $slug = 'viewer';
-        }
-        $suffix = Str::lower(Str::random(6));
-        $username = substr($slug, 0, 120)."_{$suffix}";
+        $username = trim($validated['username']);
+        $pin = $validated['pin'];
 
-        $user = DB::transaction(function () use ($displayName, $username): User {
+        $existing = User::whereRaw('LOWER(username) = ?', [strtolower($username)])->first();
+
+        if ($existing) {
+            if (in_array($existing->role, ['admin', 'super_admin'], true)) {
+                return response()->json([
+                    'message' => 'Admin accounts cannot use mobile PIN login.',
+                ], 403);
+            }
+
+            if (! $existing->is_active) {
+                return response()->json([
+                    'message' => 'Account is disabled.',
+                ], 403);
+            }
+
+            if (! Hash::check($pin, $existing->password)) {
+                $suggestion = $this->suggestAvailableUsername($username);
+
+                return response()->json([
+                    'code' => 'pin_mismatch',
+                    'message' => 'This username already exists, but the PIN is wrong.',
+                    'suggested_username' => $suggestion,
+                ], 409);
+            }
+
+            $existing->update(['last_seen_at' => now()]);
+            $token = $existing->createToken('pin_auth')->plainTextToken;
+
+            return response()->json([
+                'token' => $token,
+                'user' => new UserResource($existing->load('profile')),
+                'is_new' => false,
+            ]);
+        }
+
+        $user = DB::transaction(function () use ($username, $pin): User {
             $user = User::create([
                 'username' => $username,
-                'email' => $username.'@guest.watchparty.local',
+                'email' => strtolower($username).'@pin.watchparty.local',
                 'role' => 'member',
                 'is_verified' => true,
                 'is_active' => true,
                 'last_seen_at' => now(),
                 'email_verified_at' => now(),
-                'password' => Str::random(32),
+                'password' => $pin,
             ]);
 
             UserProfile::create([
                 'user_id' => $user->id,
-                'display_name' => $displayName,
+                'display_name' => $username,
             ]);
 
             return $user->load('profile');
         });
 
-        $token = $user->createToken('quick_enter')->plainTextToken;
+        $token = $user->createToken('pin_auth')->plainTextToken;
 
         return response()->json([
             'token' => $token,
             'user' => new UserResource($user),
+            'is_new' => true,
         ], 201);
+    }
+
+    private function suggestAvailableUsername(string $base): string
+    {
+        $cleanBase = substr($base, 0, 42);
+        for ($i = 2; $i <= 99; $i++) {
+            $candidate = "{$cleanBase}_{$i}";
+            if (! User::whereRaw('LOWER(username) = ?', [strtolower($candidate)])->exists()) {
+                return $candidate;
+            }
+        }
+
+        return $cleanBase.'_'.random_int(100, 999);
     }
 
     public function login(Request $request): JsonResponse
