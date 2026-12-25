@@ -265,12 +265,19 @@ class BackblazeB2Storage implements StorageProviderInterface
 
     public function verifyFile(string $fileId, int $expectedSize): bool
     {
-        $meta = $this->getFileMetadata($fileId);
-        if ($meta === null) {
-            return false;
+        // Backblaze B2 can take a brief moment after CompleteMultipartUpload before HeadObject sees the new object.
+        $delaysMicros = [0, 400_000, 800_000, 1_500_000];
+        foreach ($delaysMicros as $delay) {
+            if ($delay > 0) {
+                usleep($delay);
+            }
+            $meta = $this->getFileMetadata($fileId);
+            if ($meta !== null) {
+                return $expectedSize <= 0 || (int) $meta['size_bytes'] === $expectedSize;
+            }
         }
 
-        return $expectedSize <= 0 || $meta['size_bytes'] === $expectedSize;
+        return false;
     }
 
     public function streamFile(string $fileId, ?string $rangeHeader = null): array
